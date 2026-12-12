@@ -109,7 +109,7 @@ def _get_inner(url, retries, token):
     for i in range(retries):
         try:
             hdr = {"Accept-Encoding": "identity", "User-Agent": "ucus-tarayici/2.0"}
-            if token:
+            if token and token.isascii():
                 hdr["X-Access-Token"] = token
             req = urllib.request.Request(url, headers=hdr)
             with urllib.request.urlopen(req, timeout=15) as r:
@@ -442,7 +442,20 @@ def main():
 
     if not token:
         tg("⚠️ Uçuş Tarayıcı: TP_TOKEN yok\nGitHub Secrets'a TP_TOKEN ekle, tarama yapılamadı.", 4, ["warning"])
-        return 1
+        return 0   # uyari zaten gitti; workflow'u "coktu" diye ikinci kez bildirmesin
+    if not re.fullmatch(r"[0-9a-fA-F]{32}", token):
+        bad = sorted({ch for ch in token if not re.match(r"[0-9a-fA-F]", ch)})
+        msg = (f"TP_TOKEN biçimi hatalı: {len(token)} karakter"
+               + (f", geçersiz karakter içeriyor ({len(bad)} farklı)" if bad else "")
+               + ". Travelpayouts API token'ı 32 karakterdir; yalnızca rakam ve a-f harfleri. "
+               "Travelpayouts → Profil → API token'ı yeniden kopyalayıp GitHub Secrets'ta TP_TOKEN'ı güncelle.")
+        print("HATA:", msg, flush=True)
+        last = state.get("last_error_alert")
+        if not last or now - datetime.fromisoformat(last) > timedelta(hours=6):
+            tg("⚠️ Uçuş Tarayıcı: token hatalı\n" + msg, 4, ["warning"])
+            state["last_error_alert"] = now.isoformat()
+            save(STATE_FILE, state)
+        return 0
     if date.fromisoformat(don["date_to"]) < today:
         print("Tüm tarihler geçti.")
         return 0
