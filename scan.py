@@ -663,6 +663,17 @@ def main():
         for key, price, _, _ in out_blocks:
             notified[key] = price
 
+    # ---- ilk basarili tur: bir kerelik "calisiyor" bildirimi (sessiz basari ile arizayi ayirt etmek icin)
+    if returns and not state.get("first_ok"):
+        lines = [f"{len(returns)}/{len(R)} şehirden dönüş fiyatı, {len(edges)} bölge içi rota, {len(chains)} olası zincir."]
+        if best_chain:
+            lines.append(f"En ucuz rota şu an: {tl(best_chain[0] * n_pax)} — {path_str(best_chain[1])}")
+        if best_direct:
+            lines.append(f"Seul'den direkt: {tl(best_direct[0] * n_pax)}")
+        lines.append(f"Hedef ≤ {tl(al['donus_toplam'])}. Bundan sonra sadece fırsat, sorun ve sabah raporu gelecek.")
+        tg("✅ Uçuş Tarayıcı çalışıyor\n" + "\n".join(lines), 3, ["white_check_mark"])
+        state["first_ok"] = now.isoformat()
+
     # ---- 5) Hata uyarisi (6 saatte en fazla 1)
     ret_calls = max(1, len(R))
     ret_errs = sum(1 for e in errors if "→İST" in e)
