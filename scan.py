@@ -196,6 +196,16 @@ def sky_link(o, d, iso, pax):
     return url
 
 
+def sky_multi(legs, pax):
+    """Skyscanner multi-city (tek bilet) linki. legs: [(o, d, iso), ...]"""
+    path = "/".join(f"{SKY.get(o, o.lower())}/{iso}/{SKY.get(d, d.lower())}" for o, d, iso in legs)
+    url = (f"https://www.skyscanner.com.tr/transport/d/{path}/"
+           f"?adultsv2={pax['adults']}&cabinclass=economy")
+    if pax.get("children") and pax.get("child_age") is not None:
+        url += "&childrenv2=" + "|".join([str(pax["child_age"])] * pax["children"])
+    return url
+
+
 def avia_link(t):
     link = t.get("link") or ""
     if not link:
@@ -561,6 +571,33 @@ def main():
     # ---- 3) Zincirler
     chains = build_chains(start, start_day, edges, returns, ara.get("max_ara_durak", 2),
                           ara["date_from"], ara["date_to"])
+    # ---- 3b) Senaryolar (ornegin "Guney plani": Kore/Cin -> SIN/KUL 30-31 Oca, oradan IST 3-6 Sub)
+    scen_results = {}
+    for sc in cfg.get("senaryolar", []):
+        hop_isos = {d.isoformat() for d in dates(sc["ara_from"], sc["ara_to"])}
+        ret_isos = {d.isoformat() for d in dates(sc["donus_from"], sc["donus_to"])}
+        cand = []
+        for o in sc["kalkis"]:
+            for h in sc["hub"]:
+                for iso1, t1 in edges.get((o, h), {}).items():
+                    if iso1 not in hop_isos:
+                        continue
+                    for c, byd in returns.items():
+                        if not near(c, h):
+                            continue
+                        for iso2, t2 in byd.items():
+                            if iso2 in ret_isos and iso2 > iso1:
+                                cand.append((t1["price"] + t2["price"], [(o, h, iso1, t1), (c, "IST", iso2, t2)]))
+        cand.sort(key=lambda x: x[0])
+        uniq, seen_s = [], set()
+        for tot, legs in cand:
+            k = (legs[0][0], legs[0][1], legs[1][0])
+            if k in seen_s:
+                continue
+            seen_s.add(k)
+            uniq.append((tot, legs))
+        scen_results[sc["ad"]] = (sc, uniq)
+
     direct = [c for c in chains if len(c[1]) == 1 and c[1][0][0] == start]
     best_direct = direct[0] if direct else None
     best_chain = chains[0] if chains else None
@@ -652,11 +689,30 @@ def main():
                 f"<a href=\"{sky_link(o, d, iso, pax)}\">{nm(o)}→{nm(d)} Skyscanner</a>", "ara"))
             p3 += 1
 
+    # P4: senaryo esigi (kisi basi) altindaki planlar -- en iyi 3
+    for name, (sc, res) in scen_results.items():
+        for tot, legs in res[:3]:
+            if tot > sc["max_kisi"]:
+                break
+            key = f"sen|{name}|" + "|".join(f"{l[0]}-{l[1]}-{l[2]}" for l in legs)
+            if not fresh(key, tot):
+                continue
+            ml = sky_multi([(l[0], l[1], l[2]) for l in legs], pax)
+            block = (f"🌴 <b>{name}</b>: {path_str(legs)}\n"
+                     f"Kişi başı <b>{tl(tot)}</b> ({n_pax} kişi ≈ {tl(tot * n_pax)}) · sınır {tl(sc['max_kisi'])}\n"
+                     + "\n".join(leg_line(i + 1, l, pax) for i, l in enumerate(legs))
+                     + f"\n<a href=\"{ml}\">Tek bilet (multi-city) fiyatına bak</a>")
+            # multi-city linki dokununca acilsin diye en basa da koy
+            block = f"<a href=\"{ml}\">Tek bilet (multi-city)</a>\n" + block
+            lvl = "super" if tot * mult <= al["super_toplam"] else "senaryo"
+            out_blocks.append((key, tot, block, lvl))
+
     if out_blocks:
         LV = {"super": (5, ["rotating_light", "fire"], "🔥🔥 SÜPER FİYAT — HEMEN BAK 🔥🔥"),
               "hedef": (4, ["airplane"], "🚨 Hedefin altında dönüş rotası"),
               "ayak":  (4, ["airplane"], "🛫 Ucuz dönüş ayağı (ulaşımı ayrıca)"),
-              "ara":   (3, ["airplane"], "🔀 Ucuz ara uçuş")}
+              "ara":   (3, ["airplane"], "🔀 Ucuz ara uçuş"),
+              "senaryo": (4, ["palm_tree", "airplane"], "🌴 Plan sınırının altında")}
         for key, price, block, lvl in out_blocks:
             prio, tags, head = LV[lvl]
             push(head, block, prio, tags)
@@ -694,6 +750,8 @@ def main():
     upd("zincir", best_chain[0] if best_chain else None)
     for c, byd in returns.items():
         upd("o_" + c, min(t["price"] for t in byd.values()))
+    for name, (sc, res) in scen_results.items():
+        upd("sen_" + name, res[0][0] if res else None)
 
     hour = cfg["bildirim"]["daily_summary_hour_tr"]
     if now.hour >= hour and state.get("last_summary") != today.isoformat():
@@ -710,9 +768,21 @@ def main():
                 L.append(f"   {path_str(ch[1])} · " + ", ".join(ddmm(l[2]) for l in ch[1]))
             if tr_s:
                 L.append(f"   {tr_s}")
+        for name, (sc, res) in scen_results.items():
+            v, tr_s = trend(daily, today, "sen_" + name)
+            if not res:
+                L.append(f"\n🌴 {name}: veri yok (ara uçuş ya da dönüş fiyatı gelmedi)")
+                continue
+            tot, legs = res[0]
+            ml = sky_multi([(l[0], l[1], l[2]) for l in legs], pax)
+            L.append(f"\n🌴 {name}: kişi başı <b>{tl(tot)}</b> ({n_pax} kişi {tl(tot * n_pax)}) · sınır {tl(sc['max_kisi'])}")
+            L.append(f"   {path_str(legs)} · " + ", ".join(ddmm(l[2]) for l in legs))
+            if tr_s:
+                L.append(f"   {tr_s}")
+            L.append(f"   <a href=\"{ml}\">Tek bilet (multi-city) karşılaştır</a>")
         alts = [c for c in chains[1:6] if c is not best_direct]
         if alts:
-            L.append("\n<b>Diğer ucuz rotalar</b>")
+            L.append(f"\n<b>Diğer ucuz rotalar</b> ({n_pax} kişi toplam)")
             for total, legs in alts[:4]:
                 L.append(f"• {tl(total * n_pax)}: {path_str(legs)} (" + ", ".join(ddmm(l[2]) for l in legs) + ")")
         rows = sorted((min(t["price"] for t in byd.values()), c) for c, byd in returns.items())
