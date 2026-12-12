@@ -1,0 +1,58 @@
+{
+  "_aciklama": "Esikler 3 KISININ TOPLAMI (TL). Sabit plan yok: bolgedeki her sehir ara durak ve donus noktasi olabilir.",
+  "currency": "try",
+  "market": null,
+  "passengers": {
+    "adults": 2,
+    "children": 1,
+    "child_age": 8
+  },
+  "esik_tipi": "aile_toplami",
+  "max_sure_saat": 20,
+  "bolge": [
+    "SEL",
+    "TYO",
+    "OSA",
+    "BJS",
+    "SHA",
+    "HGH",
+    "CAN",
+    "SZX",
+    "HKG",
+    "BKK",
+    "SIN",
+    "KUL"
+  ],
+  "baslangic": {
+    "_aciklama": "Nerede oldugunuz ve hangi gunden itibaren ucabileceginiz",
+    "sehir": "SEL",
+    "tarih": "2027-01-26"
+  },
+  "ara_ucuslar": {
+    "_aciklama": "Bolge ici ucuslarin tarih araligi; her ucus bir oncekinden en az 1 gun sonra",
+    "date_from": "2027-01-26",
+    "date_to": "2027-02-05",
+    "max_ara_durak": 2,
+    "yenileme_saat": 3
+  },
+  "donus": {
+    "_aciklama": "Bolgedeki herhangi bir sehirden Istanbul'a",
+    "destination": "IST",
+    "date_from": "2027-02-02",
+    "date_to": "2027-02-06"
+  },
+  "esikler": {
+    "donus_toplam": 15000,
+    "super_toplam": 10000,
+    "ara_tek": 6000
+  },
+  "bildirim": {
+    "drop_percent": 3,
+    "daily_summary_hour_tr": 9
+  },
+  "karar": {
+    "_aciklama": "TripFlex: ilk ucus (24.01 14:55) kalkmadan once tek seferlik iptal. Guvenli olsun diye son gun 23.01; uyari 20-23 Ocak her gun gelir.",
+    "iptal_son_gun": "2027-01-23",
+    "gidis_toplam": 25000
+  }
+}

@@ -1,0 +1,669 @@
+"""Ucus Tarayici - Uzak Asya'dan Istanbul'a en ucuz donus zincirini bulur, telefona (ntfy) bildirir.
+
+Mantik: Baslangic sehrinden (Seul) en fazla N ara durakla (bolge ici ucuslar),
+donus tarihlerinde bolgedeki HERHANGI bir sehirden Istanbul'a. Sabit plan yok;
+en ucuz zincir hangisiyse o.
+
+Ortam degiskenleri (GitHub Secrets):
+  TP_TOKEN    Travelpayouts API token
+  NTFY_TOPIC  ntfy kanal adi (gizli tut: adi bilen herkes okuyabilir)
+Sadece standart kutuphane (grafik icin opsiyonel matplotlib).
+"""
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(ROOT, "data")
+STATE_FILE = os.path.join(DATA, "state.json")
+EDGES_FILE = os.path.join(DATA, "edges.json")
+HISTORY_FILE = os.path.join(DATA, "history.csv")
+TR = timezone(timedelta(hours=3))
+
+API_DATES = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates"
+API_GROUPED = "https://api.travelpayouts.com/aviasales/v3/grouped_prices"
+
+SKY = {"SEL": "sela", "SHA": "csha", "BJS": "bjsa", "HGH": "hgh", "SIN": "sin",
+       "KUL": "kul", "IST": "ista", "TYO": "tyoa", "OSA": "osaa", "HKG": "hkg",
+       "BKK": "bkkt", "SZX": "szx", "CAN": "can", "PUS": "pus", "TPE": "tpet"}
+NAMES = {"SEL": "Seul", "SHA": "Şanghay", "BJS": "Pekin", "HGH": "Hangzhou",
+         "SIN": "Singapur", "KUL": "Kuala Lumpur", "IST": "İstanbul", "TYO": "Tokyo",
+         "OSA": "Osaka", "HKG": "Hong Kong", "BKK": "Bangkok", "SZX": "Şenzen",
+         "CAN": "Guangzhou", "PUS": "Busan", "TPE": "Taipei"}
+
+# Kara yolu / trenle gecilebilen yakin sehir gruplari (birine inip digerinden devam)
+NEAR = [{"SIN", "KUL"}, {"HKG", "SZX", "CAN"}, {"SHA", "HGH"}, {"TYO", "OSA"}]
+
+KEEP = ("price", "airline", "flight_number", "transfers", "duration", "duration_to",
+        "departure_at", "link")
+
+
+def nm(code):
+    return NAMES.get(code, code)
+
+
+def near(a, b):
+    return a == b or any(a in g and b in g for g in NEAR)
+
+
+def dates(a, b):
+    d, end = date.fromisoformat(a), date.fromisoformat(b)
+    out = []
+    while d <= end:
+        out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def ddmm(iso):
+    return f"{iso[8:10]}.{iso[5:7]}"
+
+
+def tl(x):
+    return f"{int(round(x)):,}".replace(",", ".") + " TL"
+
+
+def load(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def save(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=0, separators=(",", ":"))
+
+
+def slim(t):
+    return {k: t[k] for k in KEEP if k in t}
+
+
+# ---------------------------------------------------------------- API
+def _get(url, retries=3):
+    last = None
+    for i in range(retries):
+        try:
+            req = urllib.request.Request(url, headers={"Accept-Encoding": "identity",
+                                                       "User-Agent": "ucus-tarayici/2.0"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                body = json.loads(r.read().decode("utf-8"))
+            if not body.get("success", False):
+                raise RuntimeError(str(body.get("error") or "success=false"))
+            return body.get("data") or []
+        except urllib.error.HTTPError as e:
+            last = f"HTTP {e.code}"
+            if e.code in (401, 403):
+                raise RuntimeError("Travelpayouts token geçersiz (HTTP %d)" % e.code)
+            time.sleep(5 * (i + 1) if e.code == 429 else 2)
+        except RuntimeError:
+            raise
+        except Exception as e:  # ag hatasi vb.
+            last = str(e)
+            time.sleep(2)
+    raise RuntimeError(last or "bilinmeyen hata")
+
+
+def api_call(token, origin, dest, departure_at, currency, limit=30, market=None):
+    """prices_for_dates: tek yon, departure_at 'YYYY-MM' veya 'YYYY-MM-DD'. Liste dondurur."""
+    q = {"origin": origin, "destination": dest, "departure_at": departure_at,
+         "one_way": "true", "direct": "false", "sorting": "price", "unique": "false",
+         "limit": limit, "page": 1, "currency": currency, "token": token}
+    if market:
+        q["market"] = market
+    return _get(API_DATES + "?" + urllib.parse.urlencode(q))
+
+
+def api_grouped(token, origin, dest, month, currency, market=None):
+    """grouped_prices: ayin her gunu icin en ucuz tek yon bilet. {tarih: bilet} dondurur."""
+    q = {"origin": origin, "destination": dest, "departure_at": month,
+         "group_by": "departure_at", "direct": "false", "currency": currency, "token": token}
+    if market:
+        q["market"] = market
+    data = _get(API_GROUPED + "?" + urllib.parse.urlencode(q))
+    return data if isinstance(data, dict) else {}
+
+
+def by_day(tickets):
+    out = {}
+    for t in tickets:
+        out.setdefault(str(t.get("departure_at", ""))[:10], []).append(t)
+    return out
+
+
+def dur_min(t):
+    return t.get("duration_to") or t.get("duration")
+
+
+def ok_dur(t, max_min):
+    d = dur_min(t)
+    return max_min is None or d is None or d <= max_min
+
+
+def best(tickets, max_min=None):
+    """En ucuz bilet; toplam yolculuk suresi (aktarma dahil) max_min'i asanlar elenir.
+    Suresi bilinmeyen bilet elenmez; mesajda 'süre bilinmiyor' yazar."""
+    ok = [t for t in tickets if ok_dur(t, max_min)]
+    return min(ok, key=lambda t: t["price"]) if ok else None
+
+
+# ---------------------------------------------------------------- linkler / metin
+def sky_link(o, d, iso, pax):
+    day = date.fromisoformat(iso)
+    url = (f"https://www.skyscanner.com.tr/transport/flights/{SKY.get(o, o.lower())}/"
+           f"{SKY.get(d, d.lower())}/{day.strftime('%y%m%d')}/"
+           f"?adultsv2={pax['adults']}&cabinclass=economy&rtn=0")
+    if pax.get("children") and pax.get("child_age") is not None:
+        url += "&childrenv2=" + "|".join([str(pax["child_age"])] * pax["children"])
+    return url
+
+
+def avia_link(t):
+    link = t.get("link") or ""
+    if not link:
+        return None
+    if link.startswith("http"):
+        return link
+    return "https://www.aviasales.com" + (link if link.startswith("/") else "/search/" + link)
+
+
+def describe(t):
+    tr = t.get("transfers", 0) or 0
+    stops = "direkt" if tr == 0 else f"{tr} aktarma"
+    dur = dur_min(t)
+    dur_s = f", {dur // 60}s{dur % 60:02d}dk" if dur else ", süre bilinmiyor"
+    return f"{t.get('airline', '?')} {t.get('flight_number', '')}".strip() + f" · {stops}{dur_s}"
+
+
+def leg_line(i, leg, pax):
+    o, d, iso, t = leg
+    links = f"<a href=\"{sky_link(o, d, iso, pax)}\">{i}) {nm(o)}→{nm(d)}</a>"
+    av = avia_link(t)
+    if av:
+        links += f" · <a href=\"{av}\">Aviasales</a>"
+    return (f"{i}) {nm(o)} → {nm(d)} {ddmm(iso)}: {tl(t['price'])} · {describe(t)}\n"
+            f"   {links}")
+
+
+def path_str(legs):
+    s = nm(legs[0][0])
+    for k, (o, d, iso, t) in enumerate(legs):
+        if k > 0 and o != legs[k - 1][1]:
+            s += f" ⇢ {nm(o)}"          # kara yolu gecisi
+        s += f" → {nm(d)}"
+    return s
+
+
+# ---------------------------------------------------------------- ntfy (telefona bildirim)
+NTFY_SERVER = os.environ.get("NTFY_SERVER", "https://ntfy.sh")
+A_RE = re.compile(r'<a href="([^"]+)">(.*?)</a>', re.S)
+TAG_RE = re.compile(r"</?(b|i)>")
+
+
+def html_to_plain(text):
+    """<a href=..>etiket</a> -> etiket (linkler ayri liste), <b>/<i> temizlenir."""
+    links = [(html_unescape(lbl), url) for url, lbl in A_RE.findall(text)]
+    kept = []
+    for line in text.split("\n"):
+        rest = A_RE.sub("", line).replace("·", "").strip()
+        if A_RE.search(line) and not rest:
+            continue          # sadece linklerden olusan satir -> dugme olacak
+        kept.append(line)
+    plain = A_RE.sub(lambda m: m.group(2), "\n".join(kept))
+    plain = TAG_RE.sub("", plain)
+    return html_unescape(plain), links
+
+
+def html_unescape(t):
+    return t.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+
+
+def push(title, body_html, priority=3, tags=None):
+    """ntfy JSON yayini (UTF-8 guvenli). Ilk link bildirime dokununca acilir,
+    ilk 3 link dugme olur. 4000 bayti asan govde bolunur."""
+    topic = os.environ.get("NTFY_TOPIC")
+    plain, links = html_to_plain(body_html)
+    title_plain, _ = html_to_plain(title)
+    if not topic:
+        print(f"[ntfy yok] P{priority} | {title_plain}\n{plain}\n" +
+              "".join(f"  [{l}] {u}\n" for l, u in links[:3]))
+        return
+    chunks, cur_c = [], ""
+    for line in plain.split("\n"):
+        if len((cur_c + line).encode("utf-8")) > 3800:
+            chunks.append(cur_c)
+            cur_c = ""
+        cur_c += line + "\n"
+    chunks.append(cur_c)
+    for i, ch in enumerate(chunks):
+        msg = {"topic": topic, "title": title_plain + (f" ({i + 1}/{len(chunks)})" if len(chunks) > 1 else ""),
+               "message": ch.strip() or "-", "priority": priority}
+        if tags:
+            msg["tags"] = tags
+        if i == 0 and links:
+            msg["click"] = links[0][1]
+            btn = [x for x in links if x[0] != "Aviasales"][:3]
+            msg["actions"] = [{"action": "view", "label": l[:40], "url": u, "clear": False}
+                              for l, u in btn]
+        req = urllib.request.Request(NTFY_SERVER, data=json.dumps(msg).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(req, timeout=30).read()
+        except Exception as e:
+            print("ntfy hatası:", e, file=sys.stderr)
+
+
+def tg(text, priority=3, tags=None):
+    """Ilk satir baslik, gerisi govde."""
+    first, _, rest = text.partition("\n")
+    push(first, rest or first, priority, tags)
+
+
+def tg_long(head, blocks, priority=5, tags=None):
+    """Her blok ayri bildirim: her rotanin kendi dugmeleri olsun."""
+    for blk in blocks:
+        first, _, rest = blk.partition("\n")
+        push(head, blk, priority, tags)
+
+
+def tg_photo(path, caption):
+    topic = os.environ.get("NTFY_TOPIC")
+    if not topic:
+        print(f"[ntfy foto yok] {path}")
+        return
+    with open(path, "rb") as f:
+        img = f.read()
+    req = urllib.request.Request(f"{NTFY_SERVER}/{topic}", data=img, method="PUT",
+                                 headers={"Filename": "trend.png", "Title": "Fiyat trendi",
+                                          "Priority": "2", "Tags": "chart_with_upwards_trend"})
+    try:
+        urllib.request.urlopen(req, timeout=60).read()
+    except Exception as e:
+        print("ntfy foto hatası:", e, file=sys.stderr)
+
+
+# ---------------------------------------------------------------- zincir hesabi
+def build_chains(start, start_day, edges, returns, max_hops, hop_from, hop_to):
+    """edges[(o,d)][iso] = bilet (bolge ici), returns[c][iso] = bilet (c -> IST).
+    Her ucus bir oncekinden en az 1 gun sonra. Yakin sehirler arasi kara yolu gecisi serbest.
+    Doner: [(toplam, [ (o,d,iso,t), ... ])] fiyata gore sirali, ayni sehir dizisi tekil."""
+    # durumlar: (bulunulan sehir, en erken ucabilecegi gun, maliyet, bacaklar)
+    states = [(start, start_day, 0, [])]
+    frontier = list(states)
+    hop_days = {d.isoformat() for d in dates(hop_from, hop_to)}
+    for _ in range(max_hops):
+        nxt = []
+        for city, ready, cost, legs in frontier:
+            for (o, d), byd in edges.items():
+                if not near(city, o) or d == city:
+                    continue
+                if any(d == l[0] or d == l[1] for l in legs) or d == start:
+                    continue    # ayni sehre geri donme
+                for iso, t in byd.items():
+                    if iso in hop_days and iso >= ready:
+                        nd = (date.fromisoformat(iso) + timedelta(days=1)).isoformat()
+                        nxt.append((d, nd, cost + t["price"], legs + [(o, d, iso, t)]))
+        # her (sehir, gun) icin en ucuzu tut -> patlamayi onle
+        bestmap = {}
+        for s in nxt:
+            k = (s[0], s[1])
+            if k not in bestmap or s[2] < bestmap[k][2]:
+                bestmap[k] = s
+        frontier = list(bestmap.values())
+        states += frontier
+
+    chains = []
+    for city, ready, cost, legs in states:
+        for c, byd in returns.items():
+            if not near(city, c):
+                continue
+            for iso, t in byd.items():
+                if iso >= ready:
+                    chains.append((cost + t["price"], legs + [(c, "IST", iso, t)]))
+    chains.sort(key=lambda x: (x[0], len(x[1])))
+    out, seen = [], set()
+    for total, legs in chains:
+        k = tuple((l[0], l[1]) for l in legs)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append((total, legs))
+    return out
+
+
+# ---------------------------------------------------------------- rapor
+def trend(daily, today, key):
+    cur = daily.get(today.isoformat(), {}).get(key)
+    if cur is None:
+        return None, ""
+    parts = []
+    for label, back in (("dün", 1), ("3 gün önce", 3), ("1 hafta önce", 7)):
+        old = daily.get((today - timedelta(days=back)).isoformat(), {}).get(key)
+        if old:
+            diff = cur - old
+            arrow = "🔻" if diff < 0 else ("🔺" if diff > 0 else "➖")
+            parts.append(f"{label} {arrow}{tl(abs(diff))}" if diff else f"{label} ➖")
+    lows = [v.get(key) for v in daily.values() if v.get(key)]
+    if len(lows) > 1:
+        lo = min(lows)
+        parts.append("🏆 takip boyunca en düşük" if cur <= lo else f"en düşük {tl(lo)}")
+    return cur, " · ".join(parts)
+
+
+def send_chart(daily):
+    days = sorted(daily)
+    if len(days) < 2:
+        return
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from matplotlib.ticker import FuncFormatter
+    except ImportError:
+        return
+    fig, ax = plt.subplots(figsize=(8, 4.2), dpi=120)
+    for key, label, color in (("direkt", "Seul'den direkt dönüş (3 kişi)", "#2563eb"),
+                              ("zincir", "En iyi zincir (3 kişi)", "#16a34a")):
+        xs = [ddmm(d) for d in days if daily[d].get(key)]
+        ys = [daily[d][key] * daily[d].get("pax", 3) for d in days if daily[d].get(key)]
+        if ys:
+            ax.plot(xs, ys, marker="o", label=label, color=color, linewidth=2)
+    ax.set_ylabel("TL")
+    ax.set_title("Fiyat trendi")
+    ax.grid(alpha=0.3)
+    ax.legend()
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{int(v):,}".replace(",", ".")))
+    plt.xticks(rotation=45, fontsize=8)
+    fig.tight_layout()
+    path = os.path.join(DATA, "trend.png")
+    fig.savefig(path)
+    plt.close(fig)
+    tg_photo(path, "📈 Fiyat trendi")
+
+
+# ---------------------------------------------------------------- ana akis
+def main():
+    cfg = load(os.path.join(ROOT, "config.json"), None)
+    token = os.environ.get("TP_TOKEN")
+    state = load(STATE_FILE, {})
+    state.setdefault("notified", {})
+    edges_cache = load(EDGES_FILE, {"ts": None, "data": {}})
+    now = datetime.now(TR)
+    today = now.date()
+
+    pax = cfg["passengers"]
+    n_pax = pax["adults"] + pax["children"]
+    cur = cfg["currency"]
+    market = cfg.get("market")
+    max_min = int(cfg.get("max_sure_saat", 0) * 60) or None
+    mult = n_pax if cfg.get("esik_tipi") == "aile_toplami" else 1
+    R = cfg["bolge"]
+    start = cfg["baslangic"]["sehir"]
+    start_day = cfg["baslangic"]["tarih"]
+    don, ara, al = cfg["donus"], cfg["ara_ucuslar"], cfg["esikler"]
+
+    if not token:
+        tg("⚠️ Uçuş Tarayıcı: TP_TOKEN yok\nGitHub Secrets'a TP_TOKEN ekle, tarama yapılamadı.", 4, ["warning"])
+        return 1
+    if date.fromisoformat(don["date_to"]) < today:
+        print("Tüm tarihler geçti.")
+        return 0
+
+    errors, calls = [], 0
+
+    # ---- 1) Donus ayaklari: her saat. Ay sorgusu + bos gunlere tek tek (hicbir gun atlanmaz)
+    returns = {}
+    ret_days = [d for d in dates(don["date_from"], don["date_to"]) if d >= today]
+    token_bad = False
+    for c in R:
+        got = {}
+        try:
+            for m in sorted({d.strftime("%Y-%m") for d in ret_days}):
+                calls += 1
+                got.update(by_day(api_call(token, c, don["destination"], m, cur, 1000, market)))
+                time.sleep(0.15)
+            for d in ret_days:
+                iso = d.isoformat()
+                b = best(got.get(iso, []), max_min)
+                if b is None:
+                    calls += 1
+                    b = best(api_call(token, c, don["destination"], iso, cur, 30, market), max_min)
+                    time.sleep(0.15)
+                if b:
+                    returns.setdefault(c, {})[iso] = slim(b)
+        except RuntimeError as e:
+            errors.append(f"{c}→İST: {e}")
+            if "token" in str(e):
+                token_bad = True
+                break
+
+    # ---- 2) Bolge ici ucuslar: her N saatte bir yenilenir (grouped_prices = gunluk en ucuz)
+    refresh_h = ara.get("yenileme_saat", 3)
+    ts = edges_cache.get("ts")
+    stale = (not ts) or (now - datetime.fromisoformat(ts) > timedelta(hours=refresh_h) - timedelta(minutes=10))
+    if stale and not token_bad:
+        new_edges, e_err = {}, 0
+        hop_days = [d for d in dates(ara["date_from"], ara["date_to"]) if d >= today]
+        months = sorted({d.strftime("%Y-%m") for d in hop_days})
+        hop_isos = {d.isoformat() for d in hop_days}
+        for o in R:
+            for d in R:
+                if o == d or near(o, d):
+                    continue
+                key = f"{o}|{d}"
+                try:
+                    byd = {}
+                    for m in months:
+                        calls += 1
+                        g = api_grouped(token, o, d, m, cur, market)
+                        for iso, t in g.items():
+                            if iso in hop_isos and isinstance(t, dict) and "price" in t and ok_dur(t, max_min):
+                                byd[iso] = slim(t)
+                        time.sleep(0.1)
+                    if byd:
+                        new_edges[key] = byd
+                except RuntimeError as e:
+                    e_err += 1
+                    errors.append(f"{o}→{d}: {e}")
+                    if "token" in str(e):
+                        break
+        if e_err < 20:   # cogu basarisizsa eski veriyi koru
+            edges_cache = {"ts": now.isoformat(), "data": new_edges}
+            save(EDGES_FILE, edges_cache)
+    edges = {tuple(k.split("|")): v for k, v in edges_cache.get("data", {}).items()}
+
+    # ---- 3) Zincirler
+    chains = build_chains(start, start_day, edges, returns, ara.get("max_ara_durak", 2),
+                          ara["date_from"], ara["date_to"])
+    direct = [c for c in chains if len(c[1]) == 1 and c[1][0][0] == start]
+    best_direct = direct[0] if direct else None
+    best_chain = chains[0] if chains else None
+
+    # ---- gecmis (repo sismesin diye saatte bir yazilir)
+    os.makedirs(DATA, exist_ok=True)
+    new_file = not os.path.exists(HISTORY_FILE)
+    hist_hour = now.strftime("%Y-%m-%dT%H")
+    write_hist = state.get("last_hist") != hist_hour
+    if write_hist:
+        state["last_hist"] = hist_hour
+    with open(HISTORY_FILE, "a", encoding="utf-8") if write_hist else open(os.devnull, "w") as f:
+        if new_file:
+            f.write("zaman,tur,kalkis,varis,tarih,fiyat_kisi,havayolu,aktarma\n")
+        stamp = now.isoformat(timespec="minutes")
+        for c, byd in sorted(returns.items()):
+            for iso, t in sorted(byd.items()):
+                f.write(f"{stamp},donus,{c},IST,{iso},{t['price']},{t.get('airline', '')},{t.get('transfers', '')}\n")
+        if best_chain:
+            f.write(f"{stamp},zincir,{best_chain[1][0][0]},IST,{best_chain[1][-1][2]},{best_chain[0]},"
+                    f"\"{' > '.join(l[0] + '-' + l[1] for l in best_chain[1])}\",\n")
+
+    # ---- 4) Bildirimler
+    drop = cfg["bildirim"]["drop_percent"] / 100.0
+    notified = state["notified"]
+    out_blocks = []
+
+    def fresh(key, price):
+        old = notified.get(key)
+        if old is None or price <= old * (1 - drop):
+            return True
+        if price > old:
+            notified[key] = price      # yukselirse esigi guncelle; sonraki dususu yakalar
+        return False
+
+    # P1: hedef altindaki zincirler (direkt dahil) -- en iyi 5 farkli rota, hicbiri kesilmez
+    p1_cities = set()
+    for total, legs in chains[:15]:
+        if total * mult > al["donus_toplam"]:
+            break
+        key = "zincir|" + "|".join(f"{l[0]}-{l[1]}" for l in legs)
+        p1_cities.add(legs[-1][0])    # hedef altindaki her rotanin donus sehri (bildirilmis olsa da)
+        if not fresh(key, total):
+            continue
+        hops = len(legs) - 1
+        title = "🏠 <b>DİREKT DÖNÜŞ</b>" if hops == 0 else f"🧩 <b>{hops} ara duraklı rota</b>"
+        block = (f"{title}: {path_str(legs)}\n"
+                 f"{n_pax} kişi <b>{tl(total * n_pax)}</b> (kişi başı {tl(total)})\n"
+                 + "\n".join(leg_line(i + 1, l, pax) for i, l in enumerate(legs)))
+        lvl = "super" if total * mult <= al["super_toplam"] else "hedef"
+        out_blocks.append((key, total, block, lvl))
+        if len(out_blocks) >= 5:
+            break
+
+    # P2: tek basina ucuz donus ayagi (ulasim verisi eksik olsa bile kacmasin) -- sehir basina 1, en fazla 3
+    p2 = 0
+    for c in sorted(returns, key=lambda c: min(t["price"] for t in returns[c].values())):
+        iso, t = min(returns[c].items(), key=lambda kv: kv[1]["price"])
+        if t["price"] * mult > al["donus_toplam"] or p2 >= 3:
+            continue
+        key = f"donus|{c}|{iso}"
+        if c in p1_cities:
+            continue    # bu sehirden donus zaten bir rota uyarisinda var
+        if fresh(key, t["price"]):
+            out_blocks.append((key, t["price"],
+                f"🛫 <b>Dönüş ayağı</b>: {nm(c)} → İstanbul {ddmm(iso)}\n"
+                f"{n_pax} kişi <b>{tl(t['price'] * n_pax)}</b> (kişi başı {tl(t['price'])})\n"
+                f"{describe(t)}\n"
+                f"<a href=\"{sky_link(c, 'IST', iso, pax)}\">{nm(c)}→İst Skyscanner</a>"
+                f" · {nm(c)}'e ulaşım ayrıca", "ayak"))
+            p2 += 1
+
+    # P3: baslangictan cok ucuz tek bolge ici ucus (firsat) -- en fazla 3
+    p3 = 0
+    cheap = sorted(((t["price"], o, d, iso, t) for (o, d), byd in edges.items() if o == start
+                    for iso, t in byd.items()), key=lambda x: x[0])
+    seen_r = set()
+    for price, o, d, iso, t in cheap:
+        if price * mult > al["ara_tek"] or p3 >= 3:
+            break
+        if (o, d) in seen_r:
+            continue
+        seen_r.add((o, d))
+        key = f"ara|{o}|{d}|{iso}"
+        if fresh(key, price):
+            out_blocks.append((key, price,
+                f"🔀 <b>Ucuz ara uçuş</b>: {nm(o)} → {nm(d)} {ddmm(iso)}\n"
+                f"{n_pax} kişi <b>{tl(price * n_pax)}</b> (kişi başı {tl(price)}) · {describe(t)}\n"
+                f"<a href=\"{sky_link(o, d, iso, pax)}\">{nm(o)}→{nm(d)} Skyscanner</a>", "ara"))
+            p3 += 1
+
+    if out_blocks:
+        LV = {"super": (5, ["rotating_light", "fire"], "🔥🔥 SÜPER FİYAT — HEMEN BAK 🔥🔥"),
+              "hedef": (4, ["airplane"], "🚨 Hedefin altında dönüş rotası"),
+              "ayak":  (4, ["airplane"], "🛫 Ucuz dönüş ayağı (ulaşımı ayrıca)"),
+              "ara":   (3, ["airplane"], "🔀 Ucuz ara uçuş")}
+        for key, price, block, lvl in out_blocks:
+            prio, tags, head = LV[lvl]
+            push(head, block, prio, tags)
+        for key, price, _, _ in out_blocks:
+            notified[key] = price
+
+    # ---- 5) Hata uyarisi (6 saatte en fazla 1)
+    ret_calls = max(1, len(R))
+    ret_errs = sum(1 for e in errors if "→İST" in e)
+    if token_bad or ret_errs / ret_calls > 0.3:
+        last = state.get("last_error_alert")
+        if not last or now - datetime.fromisoformat(last) > timedelta(hours=6):
+            tg(f"⚠️ Uçuş Tarayıcı sorunu: {len(errors)} sorgu başarısız\n" + "\n".join(errors[:5]), 4, ["warning"])
+            state["last_error_alert"] = now.isoformat()
+
+    # ---- 6) Gunluk en dusukler + rapor
+    daily = state.setdefault("daily", {})
+    rec = daily.setdefault(today.isoformat(), {"pax": n_pax})
+
+    def upd(k, v):
+        if v is not None and (k not in rec or v < rec[k]):
+            rec[k] = v
+    upd("direkt", best_direct[0] if best_direct else None)
+    upd("zincir", best_chain[0] if best_chain else None)
+    for c, byd in returns.items():
+        upd("o_" + c, min(t["price"] for t in byd.values()))
+
+    hour = cfg["bildirim"]["daily_summary_hour_tr"]
+    if now.hour >= hour and state.get("last_summary") != today.isoformat():
+        L = [f"📊 <b>Günlük rapor</b> · {today.strftime('%d.%m.%Y')}",
+             f"Fiyatlar {n_pax} kişi toplamı (parantez: kişi başı). Hedef ≤ {tl(al['donus_toplam'])}."]
+        for key, title, ch in (("direkt", f"🏠 {nm(start)}'den direkt dönüş", best_direct),
+                               ("zincir", "🧩 En ucuz rota (her şey dahil)", best_chain)):
+            v, tr_s = trend(daily, today, key)
+            if v is None:
+                L.append(f"\n{title}: veri yok")
+                continue
+            L.append(f"\n{title}: <b>{tl(v * n_pax)}</b> ({tl(v)})")
+            if ch:
+                L.append(f"   {path_str(ch[1])} · " + ", ".join(ddmm(l[2]) for l in ch[1]))
+            if tr_s:
+                L.append(f"   {tr_s}")
+        alts = [c for c in chains[1:6] if c is not best_direct]
+        if alts:
+            L.append("\n<b>Diğer ucuz rotalar</b>")
+            for total, legs in alts[:4]:
+                L.append(f"• {tl(total * n_pax)}: {path_str(legs)} (" + ", ".join(ddmm(l[2]) for l in legs) + ")")
+        rows = sorted((min(t["price"] for t in byd.values()), c) for c, byd in returns.items())
+        if rows:
+            L.append("\n<b>Şehir şehir İstanbul dönüşü</b> (3 kişi, en ucuz gün)")
+            for v, c in rows:
+                _, tr_s = trend(daily, today, "o_" + c)
+                L.append(f"• {nm(c)}: {tl(v * n_pax)}" + (f"  ({tr_s})" if tr_s else ""))
+        missing = [c for c in R if c not in returns]
+        if missing:
+            d0 = ret_days[0].isoformat() if ret_days else don["date_from"]
+            L.append("\n⚠️ <b>Veri gelmeyen dönüş şehirleri</b> ('ucuz yok' demek değil, elle bak):")
+            L += [f"• <a href=\"{sky_link(c, 'IST', d0, pax)}\">{nm(c)} → İstanbul</a>" for c in missing]
+        L.append(f"\n<i>{calls} sorgu · {len(edges)} bölge içi rota · {len(chains)} olası zincir</i>")
+        tg("\n".join(L), 2, ["bar_chart"])
+        send_chart(daily)
+        state["last_summary"] = today.isoformat()
+
+    # ---- 7) Iptal karari
+    karar = cfg.get("karar") or {}
+    son = karar.get("iptal_son_gun")
+    if son:
+        left = (date.fromisoformat(son) - today).days
+        if 0 <= left <= 3 and state.get("last_karar") != today.isoformat():
+            if not best_chain:
+                verdict = "Hiç dönüş fiyatı bulunamadı."
+            elif best_chain[0] * mult <= al["donus_toplam"]:
+                verdict = (f"✅ Hedefin altında rota var: {tl(best_chain[0] * n_pax)} — "
+                           f"{path_str(best_chain[1])}. Gidişi tut, dönüşü al.")
+            else:
+                verdict = (f"❌ En iyi rota {tl(best_chain[0] * n_pax)}, hedef {tl(al['donus_toplam'])}. "
+                           f"Gidiş ({tl(karar.get('gidis_toplam', 0))}) için iptal kararını değerlendir.")
+            tg(f"⏰ İptal için son {left} gün (son gün {ddmm(son)})\n{verdict}", 4, ["alarm_clock"])
+            state["last_karar"] = today.isoformat()
+
+    save(STATE_FILE, state)
+    print(f"{calls} sorgu, {sum(len(v) for v in returns.values())} dönüş fiyatı, {len(edges)} bölge rotası, "
+          f"{len(chains)} zincir, {len(errors)} hata, {len(out_blocks)} bildirim")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
