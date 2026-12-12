@@ -88,21 +88,27 @@ def slim(t):
 
 
 # ---------------------------------------------------------------- API
-def _get(url, retries=3):
+def _get(url, retries=3, token=None):
     last = None
     for i in range(retries):
         try:
-            req = urllib.request.Request(url, headers={"Accept-Encoding": "identity",
-                                                       "User-Agent": "ucus-tarayici/2.0"})
+            hdr = {"Accept-Encoding": "identity", "User-Agent": "ucus-tarayici/2.0"}
+            if token:
+                hdr["X-Access-Token"] = token
+            req = urllib.request.Request(url, headers=hdr)
             with urllib.request.urlopen(req, timeout=30) as r:
                 body = json.loads(r.read().decode("utf-8"))
             if not body.get("success", False):
                 raise RuntimeError(str(body.get("error") or "success=false"))
             return body.get("data") or []
         except urllib.error.HTTPError as e:
-            last = f"HTTP {e.code}"
+            try:
+                detail = e.read().decode("utf-8", "replace")[:200]
+            except Exception:
+                detail = ""
+            last = f"HTTP {e.code} {detail}"
             if e.code in (401, 403):
-                raise RuntimeError("Travelpayouts token geçersiz (HTTP %d)" % e.code)
+                raise RuntimeError(f"Travelpayouts token geçersiz (HTTP {e.code}): {detail}")
             time.sleep(5 * (i + 1) if e.code == 429 else 2)
         except RuntimeError:
             raise
@@ -119,7 +125,7 @@ def api_call(token, origin, dest, departure_at, currency, limit=30, market=None)
          "limit": limit, "page": 1, "currency": currency, "token": token}
     if market:
         q["market"] = market
-    return _get(API_DATES + "?" + urllib.parse.urlencode(q))
+    return _get(API_DATES + "?" + urllib.parse.urlencode(q), token=token)
 
 
 def api_grouped(token, origin, dest, month, currency, market=None):
@@ -128,7 +134,7 @@ def api_grouped(token, origin, dest, month, currency, market=None):
          "group_by": "departure_at", "direct": "false", "currency": currency, "token": token}
     if market:
         q["market"] = market
-    data = _get(API_GROUPED + "?" + urllib.parse.urlencode(q))
+    data = _get(API_GROUPED + "?" + urllib.parse.urlencode(q), token=token)
     return data if isinstance(data, dict) else {}
 
 
@@ -392,7 +398,7 @@ def send_chart(daily):
 # ---------------------------------------------------------------- ana akis
 def main():
     cfg = load(os.path.join(ROOT, "config.json"), None)
-    token = os.environ.get("TP_TOKEN")
+    token = (os.environ.get("TP_TOKEN") or "").strip().strip('"').strip("'") or None
     state = load(STATE_FILE, {})
     state.setdefault("notified", {})
     edges_cache = load(EDGES_FILE, {"ts": None, "data": {}})
@@ -660,6 +666,10 @@ def main():
             state["last_karar"] = today.isoformat()
 
     save(STATE_FILE, state)
+    tok_len = len(token or "")
+    print(f"token uzunluğu: {tok_len} karakter")
+    for e in errors[:10]:
+        print("HATA:", e.replace(token or "\x00", "***"))
     print(f"{calls} sorgu, {sum(len(v) for v in returns.values())} dönüş fiyatı, {len(edges)} bölge rotası, "
           f"{len(chains)} zincir, {len(errors)} hata, {len(out_blocks)} bildirim")
     return 0
