@@ -13,6 +13,8 @@ import json
 import os
 import re
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import urllib.error
 import urllib.parse
@@ -88,7 +90,21 @@ def slim(t):
 
 
 # ---------------------------------------------------------------- API
-def _get(url, retries=3, token=None):
+STATS = {"ok": 0, "err": 0, "sec": 0.0, "429": 0}
+_LOCK = threading.Lock()
+
+
+def _get(url, retries=2, token=None):
+    last = None
+    t0 = time.time()
+    try:
+        return _get_inner(url, retries, token)
+    finally:
+        with _LOCK:
+            STATS["sec"] += time.time() - t0
+
+
+def _get_inner(url, retries, token):
     last = None
     for i in range(retries):
         try:
@@ -96,8 +112,10 @@ def _get(url, retries=3, token=None):
             if token:
                 hdr["X-Access-Token"] = token
             req = urllib.request.Request(url, headers=hdr)
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=15) as r:
                 body = json.loads(r.read().decode("utf-8"))
+            with _LOCK:
+                STATS["ok"] += 1
             if not body.get("success", False):
                 raise RuntimeError(str(body.get("error") or "success=false"))
             return body.get("data") or []
@@ -107,6 +125,10 @@ def _get(url, retries=3, token=None):
             except Exception:
                 detail = ""
             last = f"HTTP {e.code} {detail}"
+            with _LOCK:
+                STATS["err"] += 1
+                if e.code == 429:
+                    STATS["429"] += 1
             if e.code in (401, 403):
                 raise RuntimeError(f"Travelpayouts token geçersiz (HTTP {e.code}): {detail}")
             time.sleep(5 * (i + 1) if e.code == 429 else 2)
@@ -114,7 +136,9 @@ def _get(url, retries=3, token=None):
             raise
         except Exception as e:  # ag hatasi vb.
             last = str(e)
-            time.sleep(2)
+            with _LOCK:
+                STATS["err"] += 1
+            time.sleep(1)
     raise RuntimeError(last or "bilinmeyen hata")
 
 
@@ -429,60 +453,95 @@ def main():
     returns = {}
     ret_days = [d for d in dates(don["date_from"], don["date_to"]) if d >= today]
     token_bad = False
-    for c in R:
-        got = {}
+    T0 = time.time()
+    BUDGET = cfg.get("sure_butcesi_sn", 300)
+    WORKERS = cfg.get("paralel", 6)
+
+    def scan_return(c):
+        """Bir sehir icin donus: ay sorgusu + bos gunlere tek tek. (sonuc, sorgu sayisi, hata)"""
+        n, got, out = 0, {}, {}
         try:
             for m in sorted({d.strftime("%Y-%m") for d in ret_days}):
-                calls += 1
+                n += 1
                 got.update(by_day(api_call(token, c, don["destination"], m, cur, 1000, market)))
-                time.sleep(0.15)
             for d in ret_days:
                 iso = d.isoformat()
-                b = best(got.get(iso, []), max_min)
-                if b is None:
-                    calls += 1
-                    b = best(api_call(token, c, don["destination"], iso, cur, 30, market), max_min)
-                    time.sleep(0.15)
-                if b:
-                    returns.setdefault(c, {})[iso] = slim(b)
+                b_ = best(got.get(iso, []), max_min)
+                if b_ is None:
+                    n += 1
+                    b_ = best(api_call(token, c, don["destination"], iso, cur, 30, market), max_min)
+                if b_:
+                    out[iso] = slim(b_)
+            return c, out, n, None
         except RuntimeError as e:
-            errors.append(f"{c}→İST: {e}")
-            if "token" in str(e):
-                token_bad = True
-                break
+            return c, out, n, str(e)
+
+    with ThreadPoolExecutor(WORKERS) as ex:
+        for c, out, n, err in ex.map(scan_return, R):
+            calls += n
+            if out:
+                returns[c] = out
+            if err:
+                errors.append(f"{c}→İST: {err}")
+                if "token" in err:
+                    token_bad = True
+    print(f"[dönüş] {len(returns)}/{len(R)} şehir, {calls} sorgu, {time.time() - T0:.1f} sn", flush=True)
 
     # ---- 2) Bolge ici ucuslar: her N saatte bir yenilenir (grouped_prices = gunluk en ucuz)
     refresh_h = ara.get("yenileme_saat", 3)
     ts = edges_cache.get("ts")
     stale = (not ts) or (now - datetime.fromisoformat(ts) > timedelta(hours=refresh_h) - timedelta(minutes=10))
     if stale and not token_bad:
-        new_edges, e_err = {}, 0
         hop_days = [d for d in dates(ara["date_from"], ara["date_to"]) if d >= today]
         months = sorted({d.strftime("%Y-%m") for d in hop_days})
         hop_isos = {d.isoformat() for d in hop_days}
-        for o in R:
-            for d in R:
-                if o == d or near(o, d):
-                    continue
+        upd = edges_cache.get("upd", {})
+        pairs = [(o, d) for o in R for d in R if o != d and not near(o, d)]
+        pairs.sort(key=lambda p_: upd.get(f"{p_[0]}|{p_[1]}", ""))   # hic/eski guncellenen once
+        stop = threading.Event()
+
+        def scan_edge(pair):
+            o, d = pair
+            if stop.is_set() or time.time() - T0 > BUDGET:
+                return pair, None, 0, "süre bütçesi"
+            n, byd = 0, {}
+            try:
+                for m in months:
+                    n += 1
+                    g = api_grouped(token, o, d, m, cur, market)
+                    for iso, t in g.items():
+                        if iso in hop_isos and isinstance(t, dict) and "price" in t and ok_dur(t, max_min):
+                            byd[iso] = slim(t)
+                return pair, byd, n, None
+            except RuntimeError as e:
+                if "token" in str(e):
+                    stop.set()
+                return pair, None, n, str(e)
+
+        old = edges_cache.get("data", {})
+        new_edges, e_err, skipped = dict(old), 0, 0
+        t1 = time.time()
+        with ThreadPoolExecutor(WORKERS) as ex:
+            for (o, d), byd, n, err in ex.map(scan_edge, pairs):
+                calls += n
                 key = f"{o}|{d}"
-                try:
-                    byd = {}
-                    for m in months:
-                        calls += 1
-                        g = api_grouped(token, o, d, m, cur, market)
-                        for iso, t in g.items():
-                            if iso in hop_isos and isinstance(t, dict) and "price" in t and ok_dur(t, max_min):
-                                byd[iso] = slim(t)
-                        time.sleep(0.1)
-                    if byd:
-                        new_edges[key] = byd
-                except RuntimeError as e:
+                if err == "süre bütçesi":
+                    skipped += 1          # eski veri (varsa) korunur
+                elif err:
                     e_err += 1
-                    errors.append(f"{o}→{d}: {e}")
-                    if "token" in str(e):
-                        break
-        if e_err < 20:   # cogu basarisizsa eski veriyi koru
-            edges_cache = {"ts": now.isoformat(), "data": new_edges}
+                    if e_err <= 5:
+                        errors.append(f"{o}→{d}: {err}")
+                elif byd:
+                    new_edges[key] = byd
+                    upd[key] = now.isoformat()
+                else:
+                    new_edges.pop(key, None)
+                    upd[key] = now.isoformat()
+        print(f"[bölge] {len(pairs)} rota, {e_err} hata, {skipped} atlandı (bütçe), "
+              f"{time.time() - t1:.1f} sn", flush=True)
+        if e_err < len(pairs) // 2:
+            # atlanan varsa ts'yi guncelleme -> bir sonraki turda tamamlanir
+            edges_cache = {"ts": now.isoformat() if skipped == 0 else ts, "data": new_edges, "upd": upd}
             save(EDGES_FILE, edges_cache)
     edges = {tuple(k.split("|")): v for k, v in edges_cache.get("data", {}).items()}
 
@@ -667,7 +726,9 @@ def main():
 
     save(STATE_FILE, state)
     tok_len = len(token or "")
-    print(f"token uzunluğu: {tok_len} karakter")
+    print(f"token uzunluğu: {tok_len} karakter | API: {STATS['ok']} başarılı, {STATS['err']} hata, "
+          f"{STATS['429']}x429, ort. {STATS['sec'] / max(1, STATS['ok'] + STATS['err']):.2f} sn/sorgu, "
+          f"toplam {time.time() - T0:.1f} sn", flush=True)
     for e in errors[:10]:
         print("HATA:", e.replace(token or "\x00", "***"))
     print(f"{calls} sorgu, {sum(len(v) for v in returns.values())} dönüş fiyatı, {len(edges)} bölge rotası, "
