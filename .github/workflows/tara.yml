@@ -1,0 +1,65 @@
+name: Ucus Tarayici
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # 10 dakikada bir (public repoda ucretsiz)
+  workflow_dispatch: {}       # elle calistirma dugmesi
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tarama
+  cancel-in-progress: false   # bir tarama bitmeden digeri baslamaz
+
+jobs:
+  tara:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Kutuphane
+        run: pip install -q matplotlib
+
+      # Bolge ici ucus onbellegi git'e degil cache'e (repo sismesin)
+      - name: Bolge onbellegini geri yukle
+        uses: actions/cache/restore@v4
+        with:
+          path: data/edges.json
+          key: edges-${{ github.run_id }}
+          restore-keys: edges-
+
+      - name: Tara
+        env:
+          TP_TOKEN: ${{ secrets.TP_TOKEN }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python scan.py
+
+      - name: Bolge onbellegini kaydet
+        if: always() && hashFiles('data/edges.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/edges.json
+          key: edges-${{ github.run_id }}
+
+      - name: Sonuclari kaydet
+        run: |
+          git config user.name "ucus-tarayici"
+          git config user.email "actions@users.noreply.github.com"
+          for f in data/state.json data/history.csv data/trend.png; do if [ -f "$f" ]; then git add "$f"; fi; done
+          git diff --cached --quiet || git commit -m "tarama $(date -u +%F_%H%M)"
+          git pull --rebase -q || true
+          git push
+
+      - name: Hata bildirimi
+        if: failure()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          curl -s -H "Title: Ucus Tarayici coktu" -H "Priority: 4" -H "Tags: warning" \
+            -d "GitHub > Actions sekmesine bak." "https://ntfy.sh/${NTFY_TOPIC}"
