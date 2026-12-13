@@ -19,6 +19,7 @@
     "CAN",
     "SZX",
     "HKG",
+    "TPE",
     "BKK",
     "SIN",
     "KUL"
@@ -44,7 +45,21 @@
   "esikler": {
     "donus_toplam": 15000,
     "super_toplam": 10000,
-    "ara_tek": 6000
+    "ara_tek": 6000,
+    "_ara_tek_hedef_aciklama": "Seul'den tek ara ucus firsati, varis sehrine gore 3 KISI TOPLAM esik. Listede olmayan sehir icin ara_tek gecerli.",
+    "ara_tek_hedef": {
+      "SIN": 15000,
+      "KUL": 15000,
+      "TPE": 15000,
+      "TYO": 10000,
+      "OSA": 10000,
+      "BJS": 8000,
+      "SHA": 8000,
+      "HGH": 8000,
+      "CAN": 8000,
+      "SZX": 8000,
+      "HKG": 8000
+    }
   },
   "bildirim": {
     "drop_percent": 3,

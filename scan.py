@@ -675,17 +675,20 @@ def main():
     cheap = sorted(((t["price"], o, d, iso, t) for (o, d), byd in edges.items() if o == start
                     for iso, t in byd.items()), key=lambda x: x[0])
     seen_r = set()
+    hedef = al.get("ara_tek_hedef", {})     # varis sehrine gore esik (yoksa ara_tek)
     for price, o, d, iso, t in cheap:
-        if price * mult > al["ara_tek"] or p3 >= 3:
+        if p3 >= 5:
             break
-        if (o, d) in seen_r:
+        limit = hedef.get(d, al["ara_tek"])
+        if (o, d) in seen_r or price * mult > limit:
             continue
         seen_r.add((o, d))
         key = f"ara|{o}|{d}|{iso}"
         if fresh(key, price):
             out_blocks.append((key, price,
                 f"🔀 <b>Ucuz ara uçuş</b>: {nm(o)} → {nm(d)} {ddmm(iso)}\n"
-                f"{n_pax} kişi <b>{tl(price * n_pax)}</b> (kişi başı {tl(price)}) · {describe(t)}\n"
+                f"{n_pax} kişi <b>{tl(price * n_pax)}</b> (kişi başı {tl(price)}) · sınır {tl(limit)}\n"
+                f"{describe(t)}\n"
                 f"<a href=\"{sky_link(o, d, iso, pax)}\">{nm(o)}→{nm(d)} Skyscanner</a>", "ara"))
             p3 += 1
 
