@@ -633,6 +633,23 @@ def main():
             notified[key] = price      # yukselirse esigi guncelle; sonraki dususu yakalar
         return False
 
+    # Istanbul donusu sinyal kademeleri (3 kisi toplam): guclu / orta / zayif
+    kad = al.get("donus_kademe", {})
+    K_G = kad.get("guclu", al["super_toplam"])
+    K_O = kad.get("orta", al["donus_toplam"])
+
+    def kademe(total_pp):
+        t3 = total_pp * mult
+        if t3 <= al["super_toplam"]:
+            return "super"
+        if t3 <= K_G:
+            return "guclu"
+        if t3 <= K_O:
+            return "orta"
+        return "zayif"
+
+    KAD_TXT = {"super": "🔥 SÜPER", "guclu": "🟢 GÜÇLÜ sinyal", "orta": "🟡 Orta sinyal", "zayif": "⚪ Zayıf sinyal"}
+
     # P1: hedef altindaki zincirler (direkt dahil) -- en iyi 5 farkli rota, hicbiri kesilmez
     p1_cities = set()
     for total, legs in chains[:15]:
@@ -645,9 +662,9 @@ def main():
         hops = len(legs) - 1
         title = "🏠 <b>DİREKT DÖNÜŞ</b>" if hops == 0 else f"🧩 <b>{hops} ara duraklı rota</b>"
         block = (f"{title}: {path_str(legs)}\n"
-                 f"{n_pax} kişi <b>{tl(total * n_pax)}</b> (kişi başı {tl(total)})\n"
+                 f"{n_pax} kişi <b>{tl(total * n_pax)}</b> (kişi başı {tl(total)}) · {KAD_TXT[kademe(total)]}\n"
                  + "\n".join(leg_line(i + 1, l, pax) for i, l in enumerate(legs)))
-        lvl = "super" if total * mult <= al["super_toplam"] else "hedef"
+        lvl = kademe(total)
         out_blocks.append((key, total, block, lvl))
         if len(out_blocks) >= 5:
             break
@@ -664,10 +681,10 @@ def main():
         if fresh(key, t["price"]):
             out_blocks.append((key, t["price"],
                 f"🛫 <b>Dönüş ayağı</b>: {nm(c)} → İstanbul {ddmm(iso)}\n"
-                f"{n_pax} kişi <b>{tl(t['price'] * n_pax)}</b> (kişi başı {tl(t['price'])})\n"
+                f"{n_pax} kişi <b>{tl(t['price'] * n_pax)}</b> (kişi başı {tl(t['price'])}) · {KAD_TXT[kademe(t['price'])]}\n"
                 f"{describe(t)}\n"
                 f"<a href=\"{sky_link(c, 'IST', iso, pax)}\">{nm(c)}→İst Skyscanner</a>"
-                f" · {nm(c)}'e ulaşım ayrıca", "ayak"))
+                f" · {nm(c)}'e ulaşım ayrıca", kademe(t["price"])))
             p2 += 1
 
     # P3: baslangictan cok ucuz tek bolge ici ucus (firsat) -- en fazla 3
@@ -712,6 +729,9 @@ def main():
 
     if out_blocks:
         LV = {"super": (5, ["rotating_light", "fire"], "🔥🔥 SÜPER FİYAT — HEMEN BAK 🔥🔥"),
+              "guclu": (5, ["rotating_light", "green_circle"], "🟢 GÜÇLÜ SİNYAL — İstanbul dönüşü"),
+              "orta":  (4, ["yellow_circle", "airplane"], "🟡 Orta sinyal — İstanbul dönüşü"),
+              "zayif": (3, ["white_circle", "airplane"], "⚪ Zayıf sinyal — İstanbul dönüşü"),
               "hedef": (4, ["airplane"], "🚨 Hedefin altında dönüş rotası"),
               "ayak":  (4, ["airplane"], "🛫 Ucuz dönüş ayağı (ulaşımı ayrıca)"),
               "ara":   (3, ["airplane"], "🔀 Ucuz ara uçuş"),

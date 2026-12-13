@@ -43,7 +43,7 @@
     "date_to": "2027-02-06"
   },
   "esikler": {
-    "donus_toplam": 15000,
+    "donus_toplam": 45000,
     "super_toplam": 10000,
     "ara_tek": 6000,
     "_ara_tek_hedef_aciklama": "Seul'den tek ara ucus firsati, varis sehrine gore 3 KISI TOPLAM esik. Listede olmayan sehir icin ara_tek gecerli.",
@@ -59,6 +59,12 @@
       "CAN": 8000,
       "SZX": 8000,
       "HKG": 8000
+    },
+    "_donus_aciklama": "Istanbul'a donus (tek ayak ya da tam rota), 3 KISI TOPLAM: <=35bin guclu (israrli alarm), <=40bin orta (yuksek ses), <=45bin zayif (normal). super_toplam altinda SUPER.",
+    "donus_kademe": {
+      "guclu": 35000,
+      "orta": 40000,
+      "zayif": 45000
     }
   },
   "bildirim": {
