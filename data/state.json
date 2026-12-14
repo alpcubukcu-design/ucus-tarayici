@@ -41,5 +41,19 @@
 },
 "first_ok":"2026-12-13T01:14:33.724412+03:00",
 "last_summary":"2026-12-14",
-"last_route_chart":"2026-12-14T23:01:04.443652+03:00"
+"last_route_chart":"2026-12-14T23:01:04.443652+03:00",
+"lows":{
+"donus:SEL":15084,
+"donus:TYO":21045,
+"donus:BJS":18316,
+"donus:SHA":22647,
+"donus:CAN":17623,
+"donus:HKG":25876,
+"donus:TPE":28499,
+"donus:BKK":15864,
+"donus:SIN":13490,
+"donus:KUL":13922,
+"zincir":15084,
+"sen:Güney planı":20491
+}
 }
