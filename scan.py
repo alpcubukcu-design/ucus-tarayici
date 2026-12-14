@@ -314,7 +314,7 @@ def tg_long(head, blocks, priority=5, tags=None):
         push(head, blk, priority, tags)
 
 
-def tg_photo(path, caption):
+def tg_photo(path, caption, title="Fiyat trendi", filename="trend.png", priority=2):
     topic = os.environ.get("NTFY_TOPIC")
     if not topic:
         print(f"[ntfy foto yok] {path}")
@@ -322,8 +322,8 @@ def tg_photo(path, caption):
     with open(path, "rb") as f:
         img = f.read()
     req = urllib.request.Request(f"{NTFY_SERVER}/{topic}", data=img, method="PUT",
-                                 headers={"Filename": "trend.png", "Title": "Fiyat trendi",
-                                          "Priority": "2", "Tags": "chart_with_upwards_trend"})
+                                 headers={"Filename": filename, "Title": title,
+                                          "Priority": str(priority), "Tags": "chart_with_upwards_trend"})
     try:
         urllib.request.urlopen(req, timeout=60).read()
     except Exception as e:
@@ -1016,8 +1016,13 @@ def main():
     every_h = cfg["bildirim"].get("grafik_saat", 4)
     lc = state.get("last_route_chart")
     if not lc or now - datetime.fromisoformat(lc) >= timedelta(hours=every_h) - timedelta(minutes=5):
-        if route_chart(cfg, daily, os.path.join(DATA, "rotalar.png"), n_pax, now):
+        rpath = os.path.join(DATA, "rotalar.png")
+        if route_chart(cfg, daily, rpath, n_pax, now):
             state["last_route_chart"] = now.isoformat()
+            if cfg["bildirim"].get("grafik_gonder", True):
+                # basliklar HTTP basligi oldugu icin ASCII
+                tg_photo(rpath, "", title=f"Tum guzergahlar {now.strftime('%d.%m %H:%M')}",
+                         filename=f"guzergahlar_{now.strftime('%m%d_%H%M')}.png", priority=2)
 
     # ---- 7) Iptal karari
     karar = cfg.get("karar") or {}
