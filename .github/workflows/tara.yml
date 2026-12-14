@@ -51,7 +51,7 @@ jobs:
         run: |
           git config user.name "ucus-tarayici"
           git config user.email "actions@users.noreply.github.com"
-          for f in data/state.json data/history.csv data/trend.png; do if [ -f "$f" ]; then git add "$f"; fi; done
+          for f in data/state.json data/history.csv data/trend.png data/rotalar.png; do if [ -f "$f" ]; then git add "$f"; fi; done
           git diff --cached --quiet || git commit -m "tarama $(date -u +%F_%H%M)"
           git pull --rebase -q || true
           git push
