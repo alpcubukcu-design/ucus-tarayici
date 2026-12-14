@@ -55,3 +55,9 @@ GitHub Actions'ta 10 dakikada bir kendiliğinden çalışır, ücretsizdir ve bi
 - Fiyat geçmişi saatte bir yazılır, bildirimler ise her taramada kontrol edilir.
 - Bölge içi uçuş önbelleği (`data/edges.json`) git'e değil GitHub cache'e yazılır, repo şişmez. Fiyat geçmişi `data/history.csv` dosyasında birikir.
 - 6 Şubat 2027'den sonra tarama kendiliğinden durur.
+
+## 📈 Tüm güzergâhlar
+
+4 saatte bir otomatik güncellenir. Fiyatlar 3 kişinin toplamı; bantlar güçlü / orta / zayıf sinyal eşiklerini gösterir.
+
+![Tüm güzergâhların fiyat grafiği](data/rotalar.png)

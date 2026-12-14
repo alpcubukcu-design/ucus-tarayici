@@ -69,7 +69,8 @@
   },
   "bildirim": {
     "drop_percent": 3,
-    "daily_summary_hour_tr": 9
+    "daily_summary_hour_tr": 9,
+    "grafik_saat": 4
   },
   "karar": {
     "_aciklama": "TripFlex: ilk ucus (24.01 14:55) kalkmadan once tek seferlik iptal. Guvenli olsun diye son gun 23.01; uyari 20-23 Ocak her gun gelir.",

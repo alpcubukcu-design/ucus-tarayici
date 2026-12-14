@@ -398,6 +398,99 @@ def trend(daily, today, key):
     return cur, " · ".join(parts)
 
 
+def route_chart(cfg, daily, out_path, n_pax, now):
+    """Tum donus guzergahlari icin kucuk-coklu fiyat grafigi (3 kisi toplam).
+    history.csv'den saatlik en ucuz fiyat; esik bantlari guclu/orta/zayif."""
+    try:
+        import csv
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        import matplotlib.dates as mdates
+        from matplotlib.ticker import FuncFormatter
+    except ImportError:
+        return False
+    if not os.path.exists(HISTORY_FILE):
+        return False
+    series = {}          # ad -> {zaman: fiyat_3kisi}
+    with open(HISTORY_FILE, encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            try:
+                t = datetime.fromisoformat(r["zaman"])
+                p3 = int(r["fiyat_kisi"]) * n_pax
+            except (ValueError, KeyError):
+                continue
+            if r["tur"] == "donus":
+                name = nm(r["kalkis"]) + " → İst"
+            elif r["tur"] == "zincir":
+                name = "★ Seul'den en iyi rota (her şey dahil)"
+            else:
+                continue
+            d = series.setdefault(name, {})
+            if t not in d or p3 < d[t]:
+                d[t] = p3
+    for sc_name in [k[4:] for k in (list(daily.values())[-1] if daily else {}) if k.startswith("sen_")]:
+        pts = {datetime.fromisoformat(day + "T12:00:00+03:00"): rec["sen_" + sc_name] * n_pax
+               for day, rec in daily.items() if rec.get("sen_" + sc_name)}
+        if pts:
+            series["Plan: " + sc_name] = pts
+    if not series:
+        return False
+
+    al = cfg["esikler"]
+    kad = al.get("donus_kademe", {})
+    g, o, z = kad.get("guclu", 35000), kad.get("orta", 40000), kad.get("zayif", al["donus_toplam"])
+    cur = {k: v[max(v)] for k, v in series.items()}
+    order = sorted(series, key=lambda k: (not k.startswith("★"), cur[k]))
+    n = len(order)
+    cols = 2
+    rows = (n + cols - 1) // cols
+    allv = [v for d in series.values() for v in d.values()]
+    ymin = min(25000, min(allv) * 0.9)
+    ymax = min(max(max(allv) * 1.05, z * 1.3), max(z * 3, 150000))
+
+    INK, INK2, GRID, BASE, LINE = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#257de0"
+    fig, axes = plt.subplots(rows, cols, figsize=(8, 1.9 * rows + 0.75), dpi=110, sharex=True, sharey=True)
+    axes = axes.flatten() if n > 1 else [axes]
+    for ax in axes[n:]:
+        ax.axis("off")
+    for ax, name in zip(axes, order):
+        d = series[name]
+        xs = sorted(d)
+        ys = [d[x] for x in xs]
+        ax.axhspan(ymin, g, color="#0aac23", alpha=0.10, lw=0)
+        ax.axhspan(g, o, color="#fbb315", alpha=0.14, lw=0)
+        ax.axhspan(o, z, color="#9c9c9c", alpha=0.10, lw=0)
+        ax.plot(xs, ys, color=LINE, lw=2, solid_capstyle="round")
+        ax.plot([xs[-1]], [ys[-1]], "o", ms=5, color=LINE, mec="white", mew=1.5)
+        v = ys[-1]
+        tier = "güçlü" if v <= g else "orta" if v <= o else "zayıf" if v <= z else ""
+        ax.set_title(f"{name}   {v / 1000:.1f} bin" + (f" · {tier}" if tier else ""),
+                     loc="left", fontsize=9.5, color=INK, pad=4, fontweight="bold" if tier else "normal")
+        ax.set_ylim(ymin, ymax)
+        ax.grid(axis="y", color=GRID, lw=0.6)
+        ax.tick_params(colors=INK2, labelsize=7.5, length=0)
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+        ax.spines["bottom"].set_color(BASE)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda val, _: f"{val / 1000:.0f}b"))
+        ax.xaxis.set_major_locator(mdates.DayLocator(tz=TR))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m", tz=TR))
+    missing = [nm(c) for c in cfg["bolge"] if nm(c) + " → İst" not in series]
+    head_in = 0.75
+    fig.text(0.012, 1 - 0.28 / fig.get_figheight(),
+             f"İstanbul'a dönüş · {n_pax} kişi toplam TL · güncelleme {now.strftime('%d.%m %H:%M')}",
+             fontsize=11.5, color=INK, ha="left", va="top", fontweight="bold")
+    fig.text(0.012, 1 - 0.55 / fig.get_figheight(),
+             f"Bantlar: yeşil ≤ {g // 1000}b güçlü · sarı ≤ {o // 1000}b orta · gri ≤ {z // 1000}b zayıf"
+             + (f"   ·   Veri yok: {', '.join(missing)}" if missing else ""),
+             fontsize=8, color=INK2, ha="left", va="top")
+    fig.tight_layout(rect=(0, 0, 1, 1 - head_in / fig.get_figheight()), h_pad=1.2)
+    fig.savefig(out_path, facecolor="white")
+    plt.close(fig)
+    return True
+
+
 def send_chart(daily):
     days = sorted(daily)
     if len(days) < 2:
@@ -823,6 +916,13 @@ def main():
         tg("\n".join(L), 2, ["bar_chart"])
         send_chart(daily)
         state["last_summary"] = today.isoformat()
+
+    # ---- 6b) Tum guzergahlar grafigi (README'nin en altinda), 4 saatte bir
+    every_h = cfg["bildirim"].get("grafik_saat", 4)
+    lc = state.get("last_route_chart")
+    if not lc or now - datetime.fromisoformat(lc) >= timedelta(hours=every_h) - timedelta(minutes=5):
+        if route_chart(cfg, daily, os.path.join(DATA, "rotalar.png"), n_pax, now):
+            state["last_route_chart"] = now.isoformat()
 
     # ---- 7) Iptal karari
     karar = cfg.get("karar") or {}
