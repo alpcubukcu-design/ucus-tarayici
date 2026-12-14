@@ -398,6 +398,31 @@ def trend(daily, today, key):
     return cur, " · ".join(parts)
 
 
+def hist_series():
+    """history.csv -> {rota_anahtari: [(zaman, kisi_basi_en_ucuz)]} ; rota: 'donus:SIN' veya 'zincir'."""
+    import csv
+    out = {}
+    if not os.path.exists(HISTORY_FILE):
+        return out
+    tmp = {}
+    with open(HISTORY_FILE, encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            try:
+                t = datetime.fromisoformat(r["zaman"])
+                p = int(r["fiyat_kisi"])
+            except (ValueError, KeyError):
+                continue
+            k = f"donus:{r['kalkis']}" if r["tur"] == "donus" else ("zincir" if r["tur"] == "zincir" else None)
+            if not k:
+                continue
+            d = tmp.setdefault(k, {})
+            if t not in d or p < d[t]:
+                d[t] = p
+    for k, d in tmp.items():
+        out[k] = sorted(d.items())
+    return out
+
+
 def route_chart(cfg, daily, out_path, n_pax, now):
     """Tum donus guzergahlari icin kucuk-coklu fiyat grafigi (3 kisi toplam).
     history.csv'den saatlik en ucuz fiyat; esik bantlari guclu/orta/zayif."""
@@ -730,6 +755,7 @@ def main():
     kad = al.get("donus_kademe", {})
     K_G = kad.get("guclu", al["super_toplam"])
     K_O = kad.get("orta", al["donus_toplam"])
+    K_Z = kad.get("zayif", al["donus_toplam"])
 
     def kademe(total_pp):
         t3 = total_pp * mult
@@ -739,9 +765,12 @@ def main():
             return "guclu"
         if t3 <= K_O:
             return "orta"
-        return "zayif"
+        if t3 <= K_Z:
+            return "zayif"
+        return "yok"
 
-    KAD_TXT = {"super": "🔥 SÜPER", "guclu": "🟢 GÜÇLÜ sinyal", "orta": "🟡 Orta sinyal", "zayif": "⚪ Zayıf sinyal"}
+    KAD_TXT = {"super": "🔥 SÜPER", "guclu": "🟢 GÜÇLÜ sinyal", "orta": "🟡 Orta sinyal", "zayif": "⚪ Zayıf sinyal",
+               "yok": "sınır üstü"}
 
     # P1: hedef altindaki zincirler (direkt dahil) -- en iyi 5 farkli rota, hicbiri kesilmez
     p1_cities = set()
@@ -777,7 +806,7 @@ def main():
                 f"{n_pax} kişi <b>{tl(t['price'] * n_pax)}</b> (kişi başı {tl(t['price'])}) · {KAD_TXT[kademe(t['price'])]}\n"
                 f"{describe(t)}\n"
                 f"<a href=\"{sky_link(c, 'IST', iso, pax)}\">{nm(c)}→İst Skyscanner</a>"
-                f" · {nm(c)}'e ulaşım ayrıca", kademe(t["price"])))
+                f" · {nm(c)} için ulaşım ayrıca", kademe(t["price"])))
             p2 += 1
 
     # P3: baslangictan cok ucuz tek bolge ici ucus (firsat) -- en fazla 3
@@ -820,8 +849,74 @@ def main():
             lvl = "super" if tot * mult <= al["super_toplam"] else "senaryo"
             out_blocks.append((key, tot, block, lvl))
 
+    # P5: her rota icin DIP (son 3 gun medyaninin X% alti) ve YENI EN DUSUK (takip boyunca rekor)
+    dip_cfg = cfg.get("dip", {})
+    if dip_cfg.get("aktif", True):
+        dip_pct = dip_cfg.get("yuzde", 15) / 100.0
+        low_pct = dip_cfg.get("rekor_esik_yuzde", 1) / 100.0
+        win_h = dip_cfg.get("pencere_saat", 72)
+        min_pts = dip_cfg.get("min_nokta", 12)
+        hs = hist_series()
+        lows = state.setdefault("lows", {})
+        cur_items = []        # (anahtar, gorunen_ad, kisi_basi_fiyat, link)
+        for c, byd in returns.items():
+            iso, t = min(byd.items(), key=lambda kv: kv[1]["price"])
+            cur_items.append((f"donus:{c}", f"{nm(c)} → İstanbul ({ddmm(iso)})", t["price"],
+                              sky_link(c, "IST", iso, pax)))
+        if best_chain:
+            legs = best_chain[1]
+            cur_items.append(("zincir", f"Seul'den en iyi rota: {path_str(legs)}", best_chain[0],
+                              sky_link(legs[0][0], legs[0][1], legs[0][2], pax)))
+        for name, (sc, res) in scen_results.items():
+            if res:
+                tot, legs = res[0]
+                cur_items.append((f"sen:{name}", f"{name}: {path_str(legs)}", tot,
+                                  sky_multi([(l[0], l[1], l[2]) for l in legs], pax)))
+        cutoff_new = now - timedelta(minutes=30)
+        cutoff_old = now - timedelta(hours=win_h)
+        for key, label, price, link in cur_items:
+            past = [p for t_, p in hs.get(key, []) if cutoff_old <= t_ < cutoff_new]
+            prev_low = lows.get(key)
+            if prev_low is None:          # ilk gorus: tarihceden rekoru kur, uyari yok
+                hist_all = [p for t_, p in hs.get(key, []) if t_ < cutoff_new]
+                lows[key] = min(hist_all + [price]) if hist_all else price
+                continue
+            msgs = []
+            if price < prev_low * (1 - low_pct):
+                msgs.append(f"📉 Takip başından beri <b>en düşük</b> (önceki rekor {tl(prev_low * n_pax)})")
+            if len(past) >= min_pts:
+                med = sorted(past)[len(past) // 2]
+                if price <= med * (1 - dip_pct):
+                    msgs.append(f"🔻 Son {win_h // 24} günün medyanının <b>%{round((1 - price / med) * 100)} altında</b> "
+                                f"(medyan {tl(med * n_pax)})")
+            if price < prev_low:
+                lows[key] = price
+            if not msgs:
+                continue
+            k2 = f"dip|{key}"
+            if not fresh(k2, price):
+                continue
+            # ayni turda bu rota icin zaten bir sinyal varsa, dip/rekor bilgisini ona ekle (cift bildirim olmasin)
+            prefix = (f"donus|{key[6:]}|" if key.startswith("donus:") else
+                      "zincir|" if key == "zincir" else f"sen|{key[4:]}|")
+            idx = next((i for i, b in enumerate(out_blocks) if b[0].startswith(prefix)), None)
+            if idx is not None:
+                bk, bp, btxt, blvl = out_blocks[idx]
+                out_blocks[idx] = (bk, bp, btxt + "\n" + "\n".join(msgs), blvl)
+                notified[k2] = price
+                continue
+            tier = kademe(price) if key.startswith(("donus", "zincir")) else None
+            block = (f"<a href=\"{link}\">Skyscanner'da aç</a>\n"
+                     f"<b>{label}</b>\n"
+                     f"{n_pax} kişi <b>{tl(price * n_pax)}</b> (kişi başı {tl(price)})"
+                     + (f" · {KAD_TXT[tier]}" if tier else "") + "\n"
+                     + "\n".join(msgs))
+            lvl = tier if tier in ("super", "guclu") else "dip"
+            out_blocks.append((k2, price, block, lvl))
+
     if out_blocks:
         LV = {"super": (5, ["rotating_light", "fire"], "🔥🔥 SÜPER FİYAT — HEMEN BAK 🔥🔥"),
+              "dip":   (4, ["chart_with_downwards_trend"], "🔻 Fiyat dibi / rekor düşük"),
               "guclu": (5, ["rotating_light", "green_circle"], "🟢 GÜÇLÜ SİNYAL — İstanbul dönüşü"),
               "orta":  (4, ["yellow_circle", "airplane"], "🟡 Orta sinyal — İstanbul dönüşü"),
               "zayif": (3, ["white_circle", "airplane"], "⚪ Zayıf sinyal — İstanbul dönüşü"),

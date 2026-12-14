@@ -97,5 +97,13 @@
       "donus_to": "2027-02-06",
       "max_kisi": 17000
     }
-  ]
+  ],
+  "dip": {
+    "_aciklama": "Her rota icin: son 'pencere_saat' saatin medyaninin 'yuzde' altina inerse DIP; takip boyunca en dusugu 'rekor_esik_yuzde' kadar kirarsa YENI EN DUSUK sinyali.",
+    "aktif": true,
+    "yuzde": 15,
+    "pencere_saat": 72,
+    "min_nokta": 12,
+    "rekor_esik_yuzde": 1
+  }
 }

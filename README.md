@@ -44,6 +44,7 @@ GitHub Actions'ta 10 dakikada bir kendiliğinden çalışır, ücretsizdir ve bi
 - 🛫 **Dönüş ayağı:** Ucuz bir X → İstanbul uçuşu varsa, X'e ulaşım verisi olmasa bile haber verilir.
 - 📊 **Günlük rapor:** Her sabah 09:00'dan sonraki ilk taramada gelir. İçinde Seul'den direkt dönüş, en ucuz rota, diğer ucuz rotalar, şehir şehir dönüş fiyatları, trend (dün / 3 gün / 1 hafta önce, 🏆 en düşük) ve veri gelmeyen şehirler bulunur. Ayrıca 📈 grafik gönderilir. Bu bildirim sessiz gelir.
 - ⏰ **İptal kararı:** `karar.iptal_son_gun` alanına tarihi yazarsan (`"2027-01-10"` gibi) son 3 gün boyunca her gün "tut / iptal et" özeti gelir.
+- 🔻 **Dip / 📉 rekor düşük:** Her rota için; fiyat son 3 günün medyanının %15 altına inerse ya da takip başından beri en düşük seviyeye gelirse sınırdan bağımsız haber verir (`config.json` → `dip`).
 - ⚠️ **Sorun:** Token hatası, sorguların çoğunun başarısız olması veya çökme durumunda gelir.
 
 **Günlük rapor gelmiyorsa sistem çalışmıyor demektir.**
