@@ -1,7 +1,8 @@
 {
 "notified":{
 "donus|SIN|2027-02-05":13490,
-"donus|KUL|2027-02-06":14062
+"donus|KUL|2027-02-06":14062,
+"dip|ara:SEL-BJS":5836
 },
 "last_hist":"2026-12-16T02",
 "last_error_alert":"2026-12-13T00:34:35.328468+03:00",
@@ -91,7 +92,7 @@
 "sen:Güney planı":20491,
 "ara:SEL-TYO":5846,
 "ara:SEL-OSA":5786,
-"ara:SEL-BJS":6013,
+"ara:SEL-BJS":5836,
 "ara:SEL-SHA":5418,
 "ara:SEL-HGH":6873,
 "ara:SEL-CAN":7264,
