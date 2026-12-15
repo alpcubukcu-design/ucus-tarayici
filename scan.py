@@ -699,24 +699,40 @@ def main():
     # ---- 3b) Senaryolar (ornegin "Guney plani": Kore/Cin -> SIN/KUL 30-31 Oca, oradan IST 3-6 Sub)
     scen_results = {}
     for sc in cfg.get("senaryolar", []):
-        hop_isos = {d.isoformat() for d in dates(sc["ara_from"], sc["ara_to"])}
+        # duraklar: [{"sehirler": [...], "from": ..., "to": ...}, ...]; eski bicim (hub/ara_from/ara_to) da gecerli
+        stages = sc.get("duraklar") or [{"sehirler": sc["hub"], "from": sc["ara_from"], "to": sc["ara_to"]}]
         ret_isos = {d.isoformat() for d in dates(sc["donus_from"], sc["donus_to"])}
-        cand = []
-        for o in sc["kalkis"]:
-            for h in sc["hub"]:
-                for iso1, t1 in edges.get((o, h), {}).items():
-                    if iso1 not in hop_isos:
+        partial = [(0, [], o, "") for o in sc["kalkis"]]       # (fiyat, ayaklar, bulunulan_sehir, son_tarih)
+        for st in stages:
+            st_isos = {d.isoformat() for d in dates(st["from"], st["to"])}
+            nxt = []
+            for tot, legs, here, last in partial:
+                for (o, d), byd in edges.items():
+                    if d not in st["sehirler"] or not near(o, here) or (legs and o == d):
                         continue
-                    for c, byd in returns.items():
-                        if not near(c, h):
-                            continue
-                        for iso2, t2 in byd.items():
-                            if iso2 in ret_isos and iso2 > iso1:
-                                cand.append((t1["price"] + t2["price"], [(o, h, iso1, t1), (c, "IST", iso2, t2)]))
+                    for iso, t in byd.items():
+                        if iso in st_isos and iso > last:
+                            nxt.append((tot + t["price"], legs + [(o, d, iso, t)], d, iso))
+            nxt.sort(key=lambda x: x[0])
+            per_slot = {}                                      # (sehir, tarih) basina en ucuz 5 yol
+            partial = []
+            for item in nxt:
+                k = (item[2], item[3])
+                if per_slot.get(k, 0) < 5:
+                    per_slot[k] = per_slot.get(k, 0) + 1
+                    partial.append(item)
+        cand = []
+        for tot, legs, here, last in partial:
+            for c, byd in returns.items():
+                if not near(c, here):
+                    continue
+                for iso2, t2 in byd.items():
+                    if iso2 in ret_isos and iso2 > last:
+                        cand.append((tot + t2["price"], legs + [(c, "IST", iso2, t2)]))
         cand.sort(key=lambda x: x[0])
         uniq, seen_s = [], set()
         for tot, legs in cand:
-            k = (legs[0][0], legs[0][1], legs[1][0])
+            k = tuple((l[0], l[1]) for l in legs)
             if k in seen_s:
                 continue
             seen_s.add(k)

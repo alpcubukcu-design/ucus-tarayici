@@ -97,6 +97,34 @@
       "donus_from": "2027-02-03",
       "donus_to": "2027-02-06",
       "max_kisi": 17000
+    },
+    {
+      "_aciklama": "Seul'den 28-31 Ocak Tokyo/Osaka'ya, oradan 1-3 Subat SIN/KUL'a, oradan 3-6 Subat Istanbul'a. Sinir KISI BASI uc ucusun toplami.",
+      "ad": "Japonya planı",
+      "kalkis": [
+        "SEL"
+      ],
+      "duraklar": [
+        {
+          "sehirler": [
+            "TYO",
+            "OSA"
+          ],
+          "from": "2027-01-28",
+          "to": "2027-01-31"
+        },
+        {
+          "sehirler": [
+            "SIN",
+            "KUL"
+          ],
+          "from": "2027-02-01",
+          "to": "2027-02-03"
+        }
+      ],
+      "donus_from": "2027-02-03",
+      "donus_to": "2027-02-06",
+      "max_kisi": 22000
     }
   ],
   "dip": {
