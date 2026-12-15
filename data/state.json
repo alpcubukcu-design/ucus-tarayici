@@ -52,7 +52,8 @@
 "o_BKK":16876,
 "o_SIN":13490,
 "o_KUL":14062,
-"sen_Güney planı":20491
+"sen_Güney planı":20491,
+"sen_Japonya planı":29164
 }
 },
 "first_ok":"2026-12-13T01:14:33.724412+03:00",
@@ -82,6 +83,7 @@
 "ara:SEL-BKK":8240,
 "ara:SEL-SIN":7001,
 "ara:SEL-KUL":8535,
-"ara:SEL-TPE":6725
+"ara:SEL-TPE":6725,
+"sen:Japonya planı":29164
 }
 }
