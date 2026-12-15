@@ -3,7 +3,7 @@
 "donus|SIN|2027-02-05":13490,
 "donus|KUL|2027-02-06":14062
 },
-"last_hist":"2026-12-15T10",
+"last_hist":"2026-12-15T11",
 "last_error_alert":"2026-12-13T00:34:35.328468+03:00",
 "daily":{
 "2026-12-13":{
@@ -57,7 +57,7 @@
 },
 "first_ok":"2026-12-13T01:14:33.724412+03:00",
 "last_summary":"2026-12-15",
-"last_route_chart":"2026-12-15T07:01:02.701206+03:00",
+"last_route_chart":"2026-12-15T11:01:05.905504+03:00",
 "lows":{
 "donus:SEL":15084,
 "donus:TYO":21045,
@@ -70,6 +70,18 @@
 "donus:SIN":13490,
 "donus:KUL":13922,
 "zincir":15084,
-"sen:Güney planı":20491
+"sen:Güney planı":20491,
+"ara:SEL-TYO":5846,
+"ara:SEL-OSA":5786,
+"ara:SEL-BJS":6014,
+"ara:SEL-SHA":5418,
+"ara:SEL-HGH":6873,
+"ara:SEL-CAN":7264,
+"ara:SEL-SZX":8246,
+"ara:SEL-HKG":5178,
+"ara:SEL-BKK":8240,
+"ara:SEL-SIN":7001,
+"ara:SEL-KUL":8535,
+"ara:SEL-TPE":6725
 }
 }
