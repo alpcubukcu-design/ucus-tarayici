@@ -412,7 +412,14 @@ def hist_series():
                 p = int(r["fiyat_kisi"])
             except (ValueError, KeyError):
                 continue
-            k = f"donus:{r['kalkis']}" if r["tur"] == "donus" else ("zincir" if r["tur"] == "zincir" else None)
+            if r["tur"] == "donus":
+                k = f"donus:{r['kalkis']}"
+            elif r["tur"] == "zincir":
+                k = "zincir"
+            elif r["tur"] == "ara":
+                k = f"ara:{r['kalkis']}-{r['varis']}"
+            else:
+                k = None
             if not k:
                 continue
             d = tmp.setdefault(k, {})
@@ -734,6 +741,11 @@ def main():
         for c, byd in sorted(returns.items()):
             for iso, t in sorted(byd.items()):
                 f.write(f"{stamp},donus,{c},IST,{iso},{t['price']},{t.get('airline', '')},{t.get('transfers', '')}\n")
+        # baslangictan tek ara ucuslar: rota basina en ucuz gun (dip/rekor takibi icin)
+        for (o, d), byd in sorted(edges.items()):
+            if o == start and byd:
+                iso, t = min(byd.items(), key=lambda kv: kv[1]["price"])
+                f.write(f"{stamp},ara,{o},{d},{iso},{t['price']},{t.get('airline', '')},{t.get('transfers', '')}\n")
         if best_chain:
             f.write(f"{stamp},zincir,{best_chain[1][0][0]},IST,{best_chain[1][-1][2]},{best_chain[0]},"
                     f"\"{' > '.join(l[0] + '-' + l[1] for l in best_chain[1])}\",\n")
@@ -867,6 +879,11 @@ def main():
             legs = best_chain[1]
             cur_items.append(("zincir", f"Seul'den en iyi rota: {path_str(legs)}", best_chain[0],
                               sky_link(legs[0][0], legs[0][1], legs[0][2], pax)))
+        for (o, d), byd in edges.items():
+            if o == start and byd:
+                iso, t = min(byd.items(), key=lambda kv: kv[1]["price"])
+                cur_items.append((f"ara:{o}-{d}", f"Ara uçuş {nm(o)} → {nm(d)} ({ddmm(iso)})", t["price"],
+                                  sky_link(o, d, iso, pax)))
         for name, (sc, res) in scen_results.items():
             if res:
                 tot, legs = res[0]
@@ -897,8 +914,14 @@ def main():
             if not fresh(k2, price):
                 continue
             # ayni turda bu rota icin zaten bir sinyal varsa, dip/rekor bilgisini ona ekle (cift bildirim olmasin)
-            prefix = (f"donus|{key[6:]}|" if key.startswith("donus:") else
-                      "zincir|" if key == "zincir" else f"sen|{key[4:]}|")
+            if key.startswith("donus:"):
+                prefix = f"donus|{key[6:]}|"
+            elif key.startswith("ara:"):
+                prefix = "ara|" + key[4:].replace("-", "|") + "|"
+            elif key == "zincir":
+                prefix = "zincir|"
+            else:
+                prefix = f"sen|{key[4:]}|"
             idx = next((i for i, b in enumerate(out_blocks) if b[0].startswith(prefix)), None)
             if idx is not None:
                 bk, bp, btxt, blvl = out_blocks[idx]
@@ -911,7 +934,7 @@ def main():
                      f"{n_pax} kişi <b>{tl(price * n_pax)}</b> (kişi başı {tl(price)})"
                      + (f" · {KAD_TXT[tier]}" if tier else "") + "\n"
                      + "\n".join(msgs))
-            lvl = tier if tier in ("super", "guclu") else "dip"
+            lvl = tier if tier in ("super", "guclu") else ("aradip" if key.startswith("ara:") else "dip")
             out_blocks.append((k2, price, block, lvl))
 
     if out_blocks:
@@ -923,6 +946,7 @@ def main():
               "hedef": (4, ["airplane"], "🚨 Hedefin altında dönüş rotası"),
               "ayak":  (4, ["airplane"], "🛫 Ucuz dönüş ayağı (ulaşımı ayrıca)"),
               "ara":   (3, ["airplane"], "🔀 Ucuz ara uçuş"),
+              "aradip": (3, ["chart_with_downwards_trend"], "🔻 Ara uçuşta dip / rekor düşük"),
               "senaryo": (4, ["palm_tree", "airplane"], "🌴 Plan sınırının altında")}
         for key, price, block, lvl in out_blocks:
             prio, tags, head = LV[lvl]
