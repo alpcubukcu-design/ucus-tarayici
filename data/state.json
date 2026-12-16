@@ -2,7 +2,7 @@
 "notified":{
 "donus|SIN|2027-02-05":13490,
 "donus|KUL|2027-02-06":14062,
-"dip|ara:SEL-BJS":5836,
+"dip|ara:SEL-BJS":5564,
 "dip|donus:HKG":24007
 },
 "last_hist":"2026-12-16T08",
@@ -72,7 +72,7 @@
 "o_SIN":13490,
 "o_KUL":14062,
 "sen_Güney planı":20491,
-"sen_Japonya planı":29164
+"sen_Japonya planı":29058
 }
 },
 "first_ok":"2026-12-13T01:14:33.724412+03:00",
@@ -93,7 +93,7 @@
 "sen:Güney planı":20491,
 "ara:SEL-TYO":5846,
 "ara:SEL-OSA":5786,
-"ara:SEL-BJS":5836,
+"ara:SEL-BJS":5564,
 "ara:SEL-SHA":5418,
 "ara:SEL-HGH":6873,
 "ara:SEL-CAN":7264,
@@ -103,6 +103,6 @@
 "ara:SEL-SIN":7001,
 "ara:SEL-KUL":8535,
 "ara:SEL-TPE":6725,
-"sen:Japonya planı":29164
+"sen:Japonya planı":29058
 }
 }
