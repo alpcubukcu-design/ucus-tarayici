@@ -14,7 +14,7 @@
 "donus|KUL|2027-02-05":13600,
 "dip|ara:SEL-TPE":6417
 },
-"last_hist":"2026-12-17T19",
+"last_hist":"2026-12-17T20",
 "last_error_alert":"2026-12-13T00:34:35.328468+03:00",
 "daily":{
 "2026-12-13":{
@@ -97,7 +97,7 @@
 "o_BKK":16876,
 "o_SIN":13490,
 "o_KUL":13523,
-"sen_Güney planı":20335,
+"sen_Güney planı":20175,
 "sen_Japonya planı":29057,
 "o_HGH":20455
 }
@@ -117,7 +117,7 @@
 "donus:SIN":13490,
 "donus:KUL":13523,
 "zincir":15030,
-"sen:Güney planı":20335,
+"sen:Güney planı":20175,
 "ara:SEL-TYO":5846,
 "ara:SEL-OSA":5786,
 "ara:SEL-BJS":5560,
