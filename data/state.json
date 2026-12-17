@@ -10,7 +10,7 @@
 "dip|ara:SEL-HGH":6651,
 "donus|KUL|2027-02-03":14878
 },
-"last_hist":"2026-12-17T04",
+"last_hist":"2026-12-17T05",
 "last_error_alert":"2026-12-13T00:34:35.328468+03:00",
 "daily":{
 "2026-12-13":{
@@ -93,7 +93,7 @@
 "o_BKK":16876,
 "o_SIN":13490,
 "o_KUL":14875,
-"sen_Güney planı":20340,
+"sen_Güney planı":20335,
 "sen_Japonya planı":29057
 }
 },
@@ -112,16 +112,16 @@
 "donus:SIN":13490,
 "donus:KUL":13922,
 "zincir":15030,
-"sen:Güney planı":20340,
+"sen:Güney planı":20335,
 "ara:SEL-TYO":5846,
 "ara:SEL-OSA":5786,
 "ara:SEL-BJS":5560,
-"ara:SEL-SHA":5322,
-"ara:SEL-HGH":6651,
-"ara:SEL-CAN":7155,
-"ara:SEL-SZX":7400,
+"ara:SEL-SHA":5310,
+"ara:SEL-HGH":6650,
+"ara:SEL-CAN":7154,
+"ara:SEL-SZX":7398,
 "ara:SEL-HKG":5178,
-"ara:SEL-BKK":8213,
+"ara:SEL-BKK":8211,
 "ara:SEL-SIN":7001,
 "ara:SEL-KUL":8535,
 "ara:SEL-TPE":6725,
