@@ -109,13 +109,13 @@
 "o_TYO":27371,
 "o_BJS":18679,
 "o_SHA":22647,
-"o_HGH":20454,
+"o_HGH":20450,
 "o_CAN":17839,
 "o_HKG":24001,
 "o_TPE":28499,
 "o_BKK":17148,
 "o_SIN":13490,
-"o_KUL":13523,
+"o_KUL":13521,
 "sen_Güney planı":20174,
 "sen_Japonya planı":29078
 }
@@ -133,7 +133,7 @@
 "donus:TPE":28499,
 "donus:BKK":15864,
 "donus:SIN":13490,
-"donus:KUL":13522,
+"donus:KUL":13521,
 "zincir":15030,
 "sen:Güney planı":20174,
 "ara:SEL-TYO":5846,
@@ -149,6 +149,6 @@
 "ara:SEL-KUL":8535,
 "ara:SEL-TPE":6417,
 "sen:Japonya planı":29057,
-"donus:HGH":20452
+"donus:HGH":20450
 }
 }
