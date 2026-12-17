@@ -14,7 +14,7 @@
 "donus|KUL|2027-02-05":13600,
 "dip|ara:SEL-TPE":6417
 },
-"last_hist":"2026-12-17T21",
+"last_hist":"2026-12-17T22",
 "last_error_alert":"2026-12-13T00:34:35.328468+03:00",
 "daily":{
 "2026-12-13":{
@@ -99,7 +99,7 @@
 "o_KUL":13523,
 "sen_Güney planı":20175,
 "sen_Japonya planı":29057,
-"o_HGH":20453
+"o_HGH":20452
 }
 },
 "first_ok":"2026-12-13T01:14:33.724412+03:00",
@@ -131,6 +131,6 @@
 "ara:SEL-KUL":8535,
 "ara:SEL-TPE":6417,
 "sen:Japonya planı":29057,
-"donus:HGH":20453
+"donus:HGH":20452
 }
 }
