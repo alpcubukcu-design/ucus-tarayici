@@ -98,7 +98,8 @@
 "o_SIN":13490,
 "o_KUL":13523,
 "sen_Güney planı":20335,
-"sen_Japonya planı":29057
+"sen_Japonya planı":29057,
+"o_HGH":20455
 }
 },
 "first_ok":"2026-12-13T01:14:33.724412+03:00",
@@ -129,6 +130,7 @@
 "ara:SEL-SIN":7001,
 "ara:SEL-KUL":8535,
 "ara:SEL-TPE":6417,
-"sen:Japonya planı":29057
+"sen:Japonya planı":29057,
+"donus:HGH":20455
 }
 }
