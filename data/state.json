@@ -17,7 +17,7 @@
 "dip|donus:TYO":22685,
 "zincir|SEL-IST":14920
 },
-"last_hist":"2026-12-18T22",
+"last_hist":"2026-12-18T23",
 "last_error_alert":"2026-12-13T00:34:35.328468+03:00",
 "daily":{
 "2026-12-13":{
@@ -125,7 +125,7 @@
 },
 "first_ok":"2026-12-13T01:14:33.724412+03:00",
 "last_summary":"2026-12-18",
-"last_route_chart":"2026-12-18T18:56:37.399491+03:00",
+"last_route_chart":"2026-12-18T23:01:13.543892+03:00",
 "lows":{
 "donus:SEL":14919,
 "donus:TYO":21045,
@@ -149,7 +149,7 @@
 "ara:SEL-HKG":5178,
 "ara:SEL-BKK":8211,
 "ara:SEL-SIN":7001,
-"ara:SEL-KUL":8535,
+"ara:SEL-KUL":8485,
 "ara:SEL-TPE":6416,
 "sen:Japonya planı":28867,
 "donus:HGH":20449
