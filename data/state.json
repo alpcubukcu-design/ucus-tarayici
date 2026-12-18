@@ -12,9 +12,10 @@
 "donus|KUL|2027-02-02":14743,
 "dip|donus:KUL":13595,
 "donus|KUL|2027-02-05":13600,
-"dip|ara:SEL-TPE":6417
+"dip|ara:SEL-TPE":6417,
+"dip|ara:SEL-OSA":5469
 },
-"last_hist":"2026-12-18T16",
+"last_hist":"2026-12-18T17",
 "last_error_alert":"2026-12-13T00:34:35.328468+03:00",
 "daily":{
 "2026-12-13":{
@@ -137,7 +138,7 @@
 "zincir":15001,
 "sen:Güney planı":20172,
 "ara:SEL-TYO":5846,
-"ara:SEL-OSA":5786,
+"ara:SEL-OSA":5469,
 "ara:SEL-BJS":5560,
 "ara:SEL-SHA":5310,
 "ara:SEL-HGH":6650,
