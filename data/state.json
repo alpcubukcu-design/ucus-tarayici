@@ -14,7 +14,8 @@
 "donus|KUL|2027-02-05":13600,
 "dip|ara:SEL-TPE":6417,
 "dip|ara:SEL-OSA":5469,
-"dip|donus:TYO":22684
+"dip|donus:TYO":22684,
+"zincir|SEL-IST":14919
 },
 "last_hist":"2026-12-18T20",
 "last_error_alert":"2026-12-13T00:34:35.328468+03:00",
@@ -105,9 +106,9 @@
 },
 "2026-12-18":{
 "pax":3,
-"direkt":15001,
-"zincir":15001,
-"o_SEL":15001,
+"direkt":14919,
+"zincir":14919,
+"o_SEL":14919,
 "o_TYO":22684,
 "o_BJS":18679,
 "o_SHA":22647,
@@ -126,7 +127,7 @@
 "last_summary":"2026-12-18",
 "last_route_chart":"2026-12-18T18:56:37.399491+03:00",
 "lows":{
-"donus:SEL":15001,
+"donus:SEL":14919,
 "donus:TYO":21045,
 "donus:BJS":18316,
 "donus:SHA":22647,
@@ -136,7 +137,7 @@
 "donus:BKK":15864,
 "donus:SIN":13490,
 "donus:KUL":13520,
-"zincir":15001,
+"zincir":14919,
 "sen:Güney planı":20172,
 "ara:SEL-TYO":5846,
 "ara:SEL-OSA":5469,
