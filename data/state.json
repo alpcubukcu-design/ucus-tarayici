@@ -17,7 +17,7 @@
 "dip|donus:TYO":22685,
 "zincir|SEL-IST":14920
 },
-"last_hist":"2026-12-18T23",
+"last_hist":"2026-12-19T00",
 "last_error_alert":"2026-12-13T00:34:35.328468+03:00",
 "daily":{
 "2026-12-13":{
@@ -120,6 +120,24 @@
 "o_SIN":13490,
 "o_KUL":13520,
 "sen_Güney planı":20172,
+"sen_Japonya planı":28867
+},
+"2026-12-19":{
+"pax":3,
+"direkt":14920,
+"zincir":14920,
+"o_SEL":14920,
+"o_TYO":22670,
+"o_BJS":18679,
+"o_SHA":22647,
+"o_HGH":20449,
+"o_CAN":17839,
+"o_HKG":24666,
+"o_TPE":28499,
+"o_BKK":17102,
+"o_SIN":18355,
+"o_KUL":13520,
+"sen_Güney planı":20257,
 "sen_Japonya planı":28867
 }
 },
