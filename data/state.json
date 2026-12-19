@@ -18,7 +18,7 @@
 "zincir|SEL-IST":14920,
 "dip|ara:SEL-KUL":8379
 },
-"last_hist":"2026-12-19T23",
+"last_hist":"2026-12-20T00",
 "last_error_alert":"2026-12-13T00:34:35.328468+03:00",
 "daily":{
 "2026-12-13":{
@@ -124,6 +124,24 @@
 "sen_Japonya planı":28867
 },
 "2026-12-19":{
+"pax":3,
+"direkt":14865,
+"zincir":14865,
+"o_SEL":14865,
+"o_TYO":22670,
+"o_BJS":18679,
+"o_SHA":22647,
+"o_HGH":20449,
+"o_CAN":17728,
+"o_HKG":24666,
+"o_TPE":28499,
+"o_BKK":17066,
+"o_SIN":18077,
+"o_KUL":13520,
+"sen_Güney planı":20257,
+"sen_Japonya planı":28867
+},
+"2026-12-20":{
 "pax":3,
 "direkt":14865,
 "zincir":14865,
