@@ -38,6 +38,7 @@ jobs:
         env:
           TP_TOKEN: ${{ secrets.TP_TOKEN }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          CHART_QUEUE: ${{ runner.temp }}/charts.jsonl
         run: python scan.py
 
       - name: Bolge onbellegini kaydet
@@ -55,6 +56,17 @@ jobs:
           git diff --cached --quiet || git commit -m "tarama $(date -u +%F_%H%M)"
           git pull --rebase -q || true
           git push
+
+      - name: Grafikleri kalıcı bağlantıyla gönder
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          if [ -s "$RUNNER_TEMP/charts.jsonl" ]; then
+            export CHART_REF="$(git rev-parse HEAD)"
+            python -c 'import json, sys, scan
+          for line in sys.stdin:
+              scan.tg_photo(*json.loads(line))' < "$RUNNER_TEMP/charts.jsonl"
+          fi
 
       - name: Hata bildirimi
         if: failure()
