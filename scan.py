@@ -319,10 +319,19 @@ def tg_photo(path, caption, title="Fiyat trendi", filename="trend.png", priority
     if not topic:
         print(f"[ntfy foto yok] {path}")
         return
+    queue = os.getenv("CHART_QUEUE")
+    if queue:
+        with open(queue, "a", encoding="utf-8") as out:
+            print(json.dumps([path, caption, title, filename, priority]), file=out)
+        return
+    repo = os.getenv("GITHUB_REPOSITORY", "alpcubukcu-design/ucus-tarayici")
+    ref = os.getenv("CHART_REF", "main")
+    link = f"https://github.com/{repo}/blob/{ref}/data/{os.path.basename(path)}"
     with open(path, "rb") as f:
         img = f.read()
     req = urllib.request.Request(f"{NTFY_SERVER}/{topic}", data=img, method="PUT",
                                  headers={"Filename": filename, "Title": title,
+                                          "Click": link, "Actions": f"view, GitHub, {link}",
                                           "Priority": str(priority), "Tags": "chart_with_upwards_trend"})
     try:
         urllib.request.urlopen(req, timeout=60).read()
