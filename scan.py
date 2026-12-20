@@ -330,6 +330,72 @@ def route_chart(pairs, days, prices, count, limit, now, path, plan):
     plt.close(fig)
 
 
+NAMES.update({"YNT":"Yantai", "TAO":"Qingdao", "WEH":"Weihai", "TSN":"Tianjin",
+              "DLC":"Dalian", "CGO":"Zhengzhou", "TNA":"Jinan", "YNJ":"Yanji",
+              "CJU":"Jeju", "CJJ":"Cheongju", "TAE":"Daegu", "MWX":"Muan"})
+
+
+def country_candidates(cfg, token, dates):
+    """Discover city pairs; never alert on unverified calendar estimates."""
+    spec = cfg["ara_takip"]["genel"]
+    candidates = set()
+    errors = 0
+    for scope in spec["aramalar"]:
+        o, d = scope.split("-")
+        for month in sorted({day[:7] for day in dates}):
+            params = dict(token=token, origin=o, destination=d, month=month+"-01", limit=31,
+                          currency=cfg["currency"], one_way="true", show_to_affiliates="false")
+            if cfg.get("market"):
+                params["market"] = cfg["market"]
+            try:
+                url = "https://api.travelpayouts.com/v2/prices/month-matrix?"
+                rows = _get(url + urllib.parse.urlencode(params), token=token)
+                for row in rows:
+                    day = row.get("depart_date")
+                    a, b = row.get("origin"), row.get("destination")
+                    if (day not in dates or row.get("return_date") or row.get("actual") is False
+                            or row.get("trip_class", 0) != 0
+                            or not all(re.fullmatch("[A-Z]{3}", x or "") for x in (a,b))):
+                        continue
+                    if o == "SHA" and a not in ("SHA","PVG"):
+                        continue
+                    if d == "SEL" and b not in ("SEL","ICN","GMP"):
+                        continue
+                    candidates.add((a, b, day))
+            except Exception as exc:
+                errors += 1
+                print("Takvim hatası", scope, month, type(exc).__name__)
+            time.sleep(0.8)
+    print("Ülke takvimi:", len(candidates), "aday,", errors, "hata")
+    for pair in spec["ek_kontrol"]:
+        for day in dates:
+            candidates.add((*pair.split("-"), day))
+    return candidates, errors
+
+
+def country_table(prices, dates, candidates, count, errors):
+    rows = []
+    for (o,d,day), t in prices.items():
+        if day not in dates:
+            continue
+        if ((o,d,day) not in candidates and
+                not (o in ("SHA","PVG","HGH","NGB","NKG","BJS")
+                     and d in ("ICN","GMP","PUS"))):
+            continue
+        rows.append((t["price"]*count, day, t.get("origin_airport") or o,
+                     t.get("destination_airport") or d, t.get("transfers")))
+    lines = [f"{count} kişi · Tarih | Kalkış → Varış | Tahmini toplam"]
+    for amount, day, a, b, stops in sorted(rows, key=lambda x:x[:4])[:10]:
+        kind = "" if stops is None else ("direkt" if not stops else f"{stops} akt.")
+        lines.append(f"{ddmm(day)} | {a} → {b} | {tl(amount)} {kind}")
+    if not rows:
+        lines.append("Bu taramada doğrulanabilen fiyat yok.")
+    if errors:
+        lines.append(f"{errors} takvim sorgusu başarısız. Liste kısmi.")
+    lines.append("Uzak şehirler dahil. Kara ulaşımı hariç, bagajı kontrol et.")
+    return "\n".join(lines)
+
+
 def regional_scan(cfg, token, state, now):
     """Yalnızca yapılandırmadaki tek yön uçuşları tara."""
     plan = cfg["ara_takip"]
@@ -337,6 +403,13 @@ def regional_scan(cfg, token, state, now):
     keys = [(o, d, day) for route, days in plan["rotalar"].items()
             for o, d in [route.split("-")] for day in sorted(set(days))
             if day >= local_day]
+    general_days = {d for d in plan.get("genel", {}).get("tarihler", []) if d >= local_day}
+    extra, calendar_errors = country_candidates(cfg, token, general_days) if general_days else (set(), 0)
+    fixed = set(keys)
+    # Both Seoul airports are already checked separately for Shanghai.
+    keys.extend(sorted(k for k in extra - fixed
+                       if not (k[0] in ("SHA", "PVG") and k[1] == "SEL"
+                               and all((k[0], b, k[2]) in fixed for b in ("ICN","GMP")))))
     if not keys:
         print("Ara uçuş tarihleri geçti.")
         return 0
@@ -401,7 +474,19 @@ def regional_scan(cfg, token, state, now):
             try:
                 result = job.result()
                 if result:
-                    prices[key] = result
+                    target = key
+                    if key not in fixed:
+                        for candidate in ((o,d,key[2]) for o,d in pairs if (o,d,key[2]) in fixed):
+                            if matches(result, *candidate):
+                                target = candidate
+                                break
+                        else:
+                            a = result.get("origin_airport") or key[0]
+                            b = result.get("destination_airport") or key[1]
+                            target = (a,b,key[2])
+                            extra.add(target)
+                    if target not in prices or result["price"] < prices[target]["price"]:
+                        prices[target] = result
             except Exception as exc:
                 failures.append(key)
                 print("Sorgu hatası", key, type(exc).__name__)
@@ -428,7 +513,8 @@ def regional_scan(cfg, token, state, now):
         current["hour"] = hour
 
     lines = []
-    for o, d in pairs:
+    active_pairs = list(dict.fromkeys([k[:2] for k in keys if k in fixed] + [k[:2] for k in prices]))
+    for o, d in active_pairs:
         label = f"{departure_name(o, d)} → {nm(d)}"
         found = sorted((t["price"] * count, day) for (a, b, day), t in prices.items()
                        if (o, d) == (a, b))
@@ -437,7 +523,8 @@ def regional_scan(cfg, token, state, now):
             lines.append(f"{label} · {status}")
             continue
         total, cheapest = found[0]
-        lines.append(f"{label} · {ddmm(cheapest)} · {tl(total)}")
+        if f"{o}-{d}" in plan["rotalar"]:
+            lines.append(f"{label} · {ddmm(cheapest)} · {tl(total)}")
         offers = []
         for amount, day in found:
             key = f"{o}-{d}-{day}"
@@ -473,10 +560,16 @@ def regional_scan(cfg, token, state, now):
         if current.get("table_slot") != slot:
             path = os.path.join(DATA, "rotalar.png")
             os.makedirs(DATA, exist_ok=True)
-            route_chart(pairs, days, prices, count, limit, now, path, plan)
+            chart_pairs = [p for p in pairs if "-".join(p) in plan["rotalar"]]
+            route_chart(chart_pairs, days, {k:v for k,v in prices.items() if k in fixed},
+                        count, limit, now, path, plan)
             tg_photo(path, "", title=f"Ara ucuslar - {now:%d.%m %H:%M}", filename="rotalar.png")
             current["table_slot"] = slot
             current["chart"] = stamp
+        if general_days and current.get("general_slot") != slot:
+            report = country_table(prices, general_days, extra, count, calendar_errors)
+            if push("Çin → Güney Kore · En ucuz 10", report, 3) is not False:
+                current["general_slot"] = slot
     save(STATE_FILE, state)
     return 0
 
