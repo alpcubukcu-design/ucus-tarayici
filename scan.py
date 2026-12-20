@@ -240,6 +240,91 @@ def tg_photo(path, caption, title="Fiyat trendi", filename="trend.png", priority
 NAMES.update({"PVG": "Şanghay Pudong", "NGB": "Ningbo", "NKG": "Nanjing", "ICN": "Incheon"})
 
 
+def route_chart(pairs, days, prices, count, limit, now, path, plan):
+    """İki sütunlu fiyat geçmişi. Her noktada o taramanın en ucuz aile fiyatı."""
+    import csv
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import matplotlib.dates as mdates
+    from matplotlib.ticker import FuncFormatter, MaxNLocator
+
+    history = {pair: {} for pair in pairs}
+    if os.path.isfile(HISTORY_FILE):
+        with open(HISTORY_FILE, encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                pair = row["kalkis"], row["varis"]
+                if row["tur"] != "ara" or pair not in history:
+                    continue
+                if row["tarih"] not in days or row["tarih"] not in plan["rotalar"]["-".join(pair)]:
+                    continue
+                try:
+                    stamp = datetime.fromisoformat(row["zaman"])
+                    total = float(row["fiyat_kisi"]) * count
+                except (ValueError, TypeError):
+                    continue
+                series = history[pair]
+                series[stamp] = min(total, series.get(stamp, total))
+
+    current = {}
+    stamp = now.replace(second=0, microsecond=0)
+    for (o, d, day), ticket in prices.items():
+        pair = o, d
+        offer = ticket["price"] * count, day
+        current[pair] = min(current.get(pair, offer), offer)
+    for pair, (amount, _) in current.items():
+        history[pair][stamp] = amount
+
+    order = sorted(pairs, key=lambda p: current.get(p, (float("inf"), "")))
+    rows = (len(order) + 1) // 2
+    fig, axes = plt.subplots(rows, 2, figsize=(9, 1.85 * rows + 1), dpi=125, squeeze=False)
+    palette = "#191919", "#666666", "#257de0"
+    ink, muted, blue = palette
+    fig.text(.02, .987, f"Ara uçuşlar · {count} kişi tahmini toplam · {now:%d.%m %H:%M} TSİ",
+             fontsize=13, weight="bold", va="top")
+    fig.text(.02, 1 - .60 / fig.get_figheight(),
+             f"Yeşil ≤ {tl(limit)}   ·   Sarı ≤ {tl(limit * 1.25)}   ·   Gri daha yüksek   ·   Yatay eksen tarama zamanı",
+             fontsize=9, color=muted, va="top")
+    for ax, pair in zip(axes.flat, order):
+        series = history[pair]
+        name = f"{nm(pair[0])} → {nm(pair[1])}"
+        info = "Veri yok"
+        if pair in current:
+            amount, day = current[pair]
+            info = f"{tl(amount)}  ·  {ddmm(day)}"
+        ax.set_title(name, loc="left", fontsize=9.5, color=ink, weight="bold", pad=6)
+        ax.set_title(info, loc="right", fontsize=9, color=ink if pair in current else muted, pad=6)
+        if not series:
+            ax.set_axis_off()
+            continue
+        xs = sorted(series)
+        ys = [series[x] for x in xs]
+        low = min(min(ys) * .92, limit * .85)
+        high = max(max(ys) * 1.08, limit * 1.4)
+        for start, end, color in [(low, limit, "#0aac23"), (limit, limit * 1.25, "#fbb315"),
+                                  (limit * 1.25, high, "#9c9c9c")]:
+            ax.axhspan(start, end, color=color, alpha=.13, lw=0)
+        ax.plot(xs, ys, color=blue if pair in current else muted, lw=2)
+        ax.plot(xs[-1], ys[-1], "o", ms=6, color=blue if pair in current else muted, mec="white")
+        ax.set_ylim(low, high)
+        ax.set_xlim(min(xs[0], stamp - timedelta(hours=4)), stamp + timedelta(minutes=5))
+        ax.grid(axis="y", color="#dddddd", lw=.6)
+        ax.tick_params(colors=muted, labelsize=7.5, length=0)
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+        ax.spines["bottom"].set_color("#c2c2c2")
+        ax.yaxis.set_major_locator(MaxNLocator(nbins=4))
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v / 1000:g} bin"))
+        ax.xaxis.set_major_locator(mdates.AutoDateLocator(tz=TR, minticks=3, maxticks=5))
+        fmt = "%H:%M" if stamp - xs[0] < timedelta(days=1) else "%d.%m %Hh" if stamp - xs[0] < timedelta(days=4) else "%d.%m"
+        ax.xaxis.set_major_formatter(mdates.DateFormatter(fmt, tz=TR))
+    for ax in list(axes.flat)[len(order):]:
+        ax.axis("off")
+    fig.tight_layout(rect=(0, 0, 1, 1 - .83 / fig.get_figheight()), h_pad=1.45)
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def regional_scan(cfg, token, state, now):
     """Yalnızca yapılandırmadaki tek yön uçuşları tara."""
     plan = cfg["ara_takip"]
@@ -374,32 +459,16 @@ def regional_scan(cfg, token, state, now):
              + "\n".join(lines) + "\nKara ulaşımı hariç. Veri yoksa uçuş yine de olabilir.", 3)
         current["summary"] = today
     every = settings.get("grafik_saat", 4)
-    last = current.get("chart")
-    if settings.get("grafik_gonder") and prices and every and (
-            not last or now - datetime.fromisoformat(last) >= timedelta(hours=every)):
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        fig, ax = plt.subplots(figsize=(10, max(5, len(pairs) * 0.41 + 2)))
-        for i, (o, d) in enumerate(pairs):
-            amount = min((t["price"] * count for k, t in prices.items()
-                          if k[:2] == (o, d)), default=None)
-            if amount:
-                ax.barh(i, amount, color="#11846b" if amount <= limit else "#59749a")
-            ax.text(amount or 0, i, "  " + (tl(amount) if amount else "Veri yok"), va="center")
-        ax.set_yticks(range(len(pairs)), [f"{nm(o)} → {nm(d)}" for o, d in pairs])
-        ax.invert_yaxis()
-        ax.axvline(limit, color="#d86d26", linestyle="--", label=f"Alarm {tl(limit)}")
-        ax.set_xlim(0, max([limit] + [t["price"] * count for t in prices.values()]) * 1.3)
-        ax.set_title(f"{ddmm(days[0])}–{ddmm(days[-1])} · {count} kişi tahmini uçak bileti · {now:%d.%m %H:%M} TSİ")
-        ax.legend(loc="lower center", bbox_to_anchor=(0.5, -0.09))
-        fig.tight_layout()
-        path = os.path.join(DATA, "rotalar.png")
-        os.makedirs(DATA, exist_ok=True)
-        fig.savefig(path)
-        plt.close(fig)
-        tg_photo(path, "", title="Ara ucuslar - fiyatlar", filename="rotalar.png")
-        current["chart"] = stamp
+    if settings.get("grafik_gonder") and every:
+        anchor = current.setdefault("table_anchor", now.timestamp())
+        slot = int((now.timestamp() - anchor) // (3600 * every))
+        if current.get("table_slot") != slot:
+            path = os.path.join(DATA, "rotalar.png")
+            os.makedirs(DATA, exist_ok=True)
+            route_chart(pairs, days, prices, count, limit, now, path, plan)
+            tg_photo(path, "", title=f"Ara ucuslar - {now:%d.%m %H:%M}", filename="rotalar.png")
+            current["table_slot"] = slot
+            current["chart"] = stamp
     save(STATE_FILE, state)
     return 0
 
