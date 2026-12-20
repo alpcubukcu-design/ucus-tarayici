@@ -26,6 +26,10 @@ def nm(code):
     return NAMES.get(code, code)
 
 
+def departure_name(o, d):
+    return "Hongqiao" if o == "SHA" and d in ("ICN", "GMP") else nm(o)
+
+
 def ddmm(iso):
     return f"{iso[8:10]}.{iso[5:7]}"
 
@@ -130,7 +134,8 @@ def best(tickets, max_min=None):
 # ---------------------------------------------------------------- linkler / metin
 def sky_link(o, d, iso, pax):
     day = date.fromisoformat(iso)
-    url = (f"https://www.skyscanner.com.tr/transport/flights/{SKY.get(o, o.lower())}/"
+    src = "sha" if o == "SHA" and d in ("ICN", "GMP") else SKY.get(o, o.lower())
+    url = (f"https://www.skyscanner.com.tr/transport/flights/{src}/"
            f"{SKY.get(d, d.lower())}/{day.strftime('%y%m%d')}/"
            f"?adultsv2={pax['adults']}&cabinclass=economy&rtn=0")
     if pax.get("children") and pax.get("child_age") is not None:
@@ -237,7 +242,7 @@ def tg_photo(path, caption, title="Fiyat trendi", filename="trend.png", priority
         print("ntfy foto hatası:", e, file=sys.stderr)
 
 
-NAMES.update({"PVG": "Şanghay Pudong", "NGB": "Ningbo", "NKG": "Nanjing", "ICN": "Incheon"})
+NAMES.update({"PVG": "Şanghay Pudong", "NGB": "Ningbo", "NKG": "Nanjing", "ICN": "Incheon", "GMP": "Gimpo"})
 
 
 def route_chart(pairs, days, prices, count, limit, now, path, plan):
@@ -287,7 +292,7 @@ def route_chart(pairs, days, prices, count, limit, now, path, plan):
              fontsize=9, color=muted, va="top")
     for ax, pair in zip(axes.flat, order):
         series = history[pair]
-        name = f"{nm(pair[0])} → {nm(pair[1])}"
+        name = f"{departure_name(*pair)} → {nm(pair[1])}"
         info = "Veri yok"
         if pair in current:
             amount, day = current[pair]
@@ -346,9 +351,12 @@ def regional_scan(cfg, token, state, now):
     prices = {}
     failures = []
     # Travelpayouts sometimes uses city codes even with airport filters.
-    city = {"PVG": "SHA", "ICN": "SEL"}
+    city = {"PVG": "SHA", "ICN": "SEL", "GMP": "SEL"}
 
     def matches(t, o, d, day):
+        # SHA is also the city code. Keep Seoul alerts separate from Pudong.
+        if o == "SHA" and d in ("ICN", "GMP") and t.get("origin_airport") != "SHA":
+            return False
         for code, side in [(o, "origin"), (d, "destination")]:
             airport = t.get(side + "_airport")
             airports = {"SHA": ("PVG", "SHA"), "TYO": ("NRT", "HND", "TYO"),
@@ -370,7 +378,7 @@ def regional_scan(cfg, token, state, now):
         o, d, day = key
         queries = [(o, d)]
         fallback = (city.get(o, o), city.get(d, d))
-        if fallback != queries:
+        if fallback not in queries:
             queries.append(fallback)
         for origin, dest in queries:
             with gate:
@@ -421,7 +429,7 @@ def regional_scan(cfg, token, state, now):
 
     lines = []
     for o, d in pairs:
-        label = f"{nm(o)} → {nm(d)}"
+        label = f"{departure_name(o, d)} → {nm(d)}"
         found = sorted((t["price"] * count, day) for (a, b, day), t in prices.items()
                        if (o, d) == (a, b))
         if not found:

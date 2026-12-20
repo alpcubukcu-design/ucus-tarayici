@@ -6,7 +6,8 @@
 
 | Kalkış | Varış | Tarihler |
 | --- | --- | --- |
-| Şanghay Pudong, Hangzhou, Ningbo, Nanjing | Incheon | 30 Ocak – 3 Şubat |
+| Şanghay Hongqiao ve Pudong | Gimpo ve Incheon | 30 Ocak – 3 Şubat |
+| Hangzhou, Ningbo, Nanjing | Incheon | 30 Ocak – 3 Şubat |
 | Şanghay | Busan | 30 Ocak – 2 Şubat |
 | Şanghay | Tokyo | 28–29 Ocak ve 1–2 Şubat |
 | Seul | Tokyo | 28–29 Ocak |
