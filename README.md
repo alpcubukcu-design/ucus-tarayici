@@ -11,10 +11,9 @@
 | Şanghay | Tokyo | 28–29 Ocak ve 1–2 Şubat |
 | Seul | Tokyo | 28–29 Ocak |
 | Pekin | Hangzhou, Osaka | 25–31 Ocak |
-| Seul | Şanghay, Hangzhou, Osaka | 25–31 Ocak |
+| Seul | Osaka | 25–31 Ocak |
 | Pekin | Tokyo | 25–31 Ocak |
 | Pekin | Incheon | 25 Ocak – 3 Şubat |
-| Seul | Pekin | 25–30 Ocak |
 | Şanghay, Hangzhou, Nanjing | Osaka | 27 Ocak – 1 Şubat |
 | Hangzhou, Nanjing | Tokyo | 27 Ocak – 1 Şubat |
 | Tokyo, Osaka | Şanghay | 27 Ocak – 1 Şubat |
