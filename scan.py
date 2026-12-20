@@ -340,7 +340,11 @@ def country_candidates(cfg, token, dates):
     spec = cfg["ara_takip"]["genel"]
     candidates = set()
     errors = 0
-    for scope in spec["aramalar"]:
+    # The calendar rejects two country codes together. Expand only the destination.
+    scopes = dict.fromkeys(s for scope in spec["aramalar"] for s in
+                           (["CN-" + b for b in spec["kore_sehirleri"]]
+                            if scope == "CN-KR" else [scope]))
+    for scope in scopes:
         o, d = scope.split("-")
         for month in sorted({day[:7] for day in dates}):
             params = dict(token=token, origin=o, destination=d, month=month+"-01", limit=31,
@@ -359,13 +363,15 @@ def country_candidates(cfg, token, dates):
                         continue
                     if o == "SHA" and a not in ("SHA","PVG"):
                         continue
+                    if d not in ("KR", "SEL") and b != d:
+                        continue
                     if d == "SEL" and b not in ("SEL","ICN","GMP"):
                         continue
                     candidates.add((a, b, day))
             except Exception as exc:
                 errors += 1
                 print("Takvim hatası", scope, month, type(exc).__name__)
-            time.sleep(0.8)
+            time.sleep(1.05)
     print("Ülke takvimi:", len(candidates), "aday,", errors, "hata")
     for pair in spec["ek_kontrol"]:
         for day in dates:

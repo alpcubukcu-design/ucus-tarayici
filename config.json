@@ -18,6 +18,7 @@
     "genel": {
       "aramalar": ["CN-SEL", "CN-KR", "SHA-KR"],
       "tarihler": ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03"],
+      "kore_sehirleri": ["SEL", "PUS", "CJU", "TAE", "CJJ", "MWX", "YNY", "RSU", "KWJ", "USN", "WJU", "HIN", "KPO", "KUV"],
       "ek_kontrol": ["YNT-SEL", "TAO-SEL", "WEH-SEL", "TSN-SEL", "DLC-SEL", "CGO-SEL", "TNA-SEL", "YNJ-SEL", "SHA-PUS", "SHA-CJU", "SHA-CJJ", "SHA-TAE", "SHA-MWX"]
     },
     "rotalar": {

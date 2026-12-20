@@ -23,7 +23,7 @@
 
 ## Genel arama · 30 Ocak – 3 Şubat 2027
 
-Çin → Seul, Çin → Güney Kore ve Şanghay → Güney Kore için Travelpayouts aylık takviminden aday şehirler alınır. Ek olarak config.json içindeki ek_kontrol hatları taranır. Tarihli tek yön sorgusunda fiyatı bulunan seçenekler kullanılır. Önbellek tüm uçuşları kapsamaz.
+Çin → Seul, Çin → Güney Kore ve Şanghay → Güney Kore için Travelpayouts aylık takviminden aday şehirler alınır. İki ülke kodu aynı sorguda hata verdiği için Çin → Güney Kore araması 14 Kore şehir koduna ayrılır. Çin → Seul sorgusu bir kez yapılır. Ek olarak config.json içindeki ek_kontrol hatları taranır. Tarihli tek yön sorgusunda fiyatı bulunan seçenekler kullanılır. Önbellek tüm uçuşları kapsamaz.
 
 Dört saatte bir ayrı ntfy tablosu, üç arama ve ilgili sabit hatlar arasında bulunan en ucuz 10 kalkış–varış–gün seçeneğini gösterir. Aynı hat ve gün için en düşük fiyat tek alarmda izlenir. Uzak şehirler de dahildir. Kara ulaşımı ve olası konaklama masraflarını ayrıca hesaplayın.
 
