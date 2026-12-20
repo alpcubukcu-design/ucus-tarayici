@@ -1,5 +1,4 @@
 {
-  "_aciklama": "Esikler 3 KISININ TOPLAMI (TL). Sabit plan yok: bolgedeki her sehir ara durak ve donus noktasi olabilir.",
   "currency": "try",
   "market": null,
   "passengers": {
@@ -7,132 +6,43 @@
     "children": 1,
     "child_age": 8
   },
-  "esik_tipi": "aile_toplami",
   "max_sure_saat": 20,
-  "bolge": [
-    "SEL",
-    "TYO",
-    "OSA",
-    "BJS",
-    "SHA",
-    "HGH",
-    "CAN",
-    "SZX",
-    "HKG",
-    "TPE",
-    "BKK",
-    "SIN",
-    "KUL"
-  ],
-  "baslangic": {
-    "_aciklama": "Nerede oldugunuz ve hangi gunden itibaren ucabileceginiz",
-    "sehir": "SEL",
-    "tarih": "2027-01-26"
-  },
-  "ara_ucuslar": {
-    "_aciklama": "Bolge ici ucuslarin tarih araligi; her ucus bir oncekinden en az 1 gun sonra",
-    "date_from": "2027-01-26",
-    "date_to": "2027-02-05",
-    "max_ara_durak": 2,
-    "yenileme_saat": 3
-  },
-  "donus": {
-    "_aciklama": "Bolgedeki herhangi bir sehirden Istanbul'a",
-    "destination": "IST",
-    "date_from": "2027-02-02",
-    "date_to": "2027-02-06"
-  },
-  "esikler": {
-    "donus_toplam": 45000,
-    "super_toplam": 10000,
-    "ara_tek": 6000,
-    "_ara_tek_hedef_aciklama": "Seul'den tek ara ucus firsati, varis sehrine gore 3 KISI TOPLAM esik. Listede olmayan sehir icin ara_tek gecerli.",
-    "ara_tek_hedef": {
-      "SIN": 15000,
-      "KUL": 15000,
-      "TPE": 15000,
-      "TYO": 10000,
-      "OSA": 10000,
-      "BJS": 8000,
-      "SHA": 8000,
-      "HGH": 8000,
-      "CAN": 8000,
-      "SZX": 8000,
-      "HKG": 8000
-    },
-    "_donus_aciklama": "Istanbul'a donus (tek ayak ya da tam rota), 3 KISI TOPLAM: <=35bin guclu (israrli alarm), <=40bin orta (yuksek ses), <=45bin zayif (normal). super_toplam altinda SUPER.",
-    "donus_kademe": {
-      "guclu": 35000,
-      "orta": 40000,
-      "zayif": 45000
-    }
-  },
   "bildirim": {
     "drop_percent": 3,
     "daily_summary_hour_tr": 9,
     "grafik_saat": 4,
     "grafik_gonder": true
   },
-  "karar": {
-    "_aciklama": "TripFlex: ilk ucus (24.01 14:55) kalkmadan once tek seferlik iptal. Guvenli olsun diye son gun 23.01; uyari 20-23 Ocak her gun gelir.",
-    "iptal_son_gun": "2027-01-23",
-    "gidis_toplam": 25000
-  },
-  "senaryolar": [
-    {
-      "_aciklama": "Kore/Cin'den 30-31 Ocak SIN/KUL'a, oradan 3-6 Subat Istanbul'a. Sinir KISI BASI iki ayagin toplami.",
-      "ad": "Güney planı",
-      "kalkis": [
-        "SEL",
-        "SHA",
-        "BJS",
-        "HGH"
-      ],
-      "hub": [
-        "SIN",
-        "KUL"
-      ],
-      "ara_from": "2027-01-30",
-      "ara_to": "2027-01-31",
-      "donus_from": "2027-02-03",
-      "donus_to": "2027-02-06",
-      "max_kisi": 17000
-    },
-    {
-      "_aciklama": "Seul'den 28-31 Ocak Tokyo/Osaka'ya, oradan 1-3 Subat SIN/KUL'a, oradan 3-6 Subat Istanbul'a. Sinir KISI BASI uc ucusun toplami.",
-      "ad": "Japonya planı",
-      "kalkis": [
-        "SEL"
-      ],
-      "duraklar": [
-        {
-          "sehirler": [
-            "TYO",
-            "OSA"
-          ],
-          "from": "2027-01-28",
-          "to": "2027-01-31"
-        },
-        {
-          "sehirler": [
-            "SIN",
-            "KUL"
-          ],
-          "from": "2027-02-01",
-          "to": "2027-02-03"
-        }
-      ],
-      "donus_from": "2027-02-03",
-      "donus_to": "2027-02-06",
-      "max_kisi": 22000
+  "ara_takip": {
+    "aile_esik_tl": 12000,
+    "rotalar": {
+      "PVG-ICN": ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03"],
+      "HGH-ICN": ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03"],
+      "NGB-ICN": ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03"],
+      "NKG-ICN": ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03"],
+      "SHA-PUS": ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02"],
+      "SHA-TYO": ["2027-01-28", "2027-01-29", "2027-02-01", "2027-02-02"],
+      "SEL-TYO": ["2027-01-28", "2027-01-29"],
+      "BJS-SHA": ["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31"],
+      "BJS-HGH": ["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31"],
+      "BJS-OSA": ["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31"],
+      "SEL-SHA": ["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31"],
+      "SEL-HGH": ["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31"],
+      "SEL-OSA": ["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31"],
+      "BJS-TYO": ["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31"],
+      "BJS-ICN": ["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03"],
+      "SEL-BJS": ["2027-01-25", "2027-01-26", "2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30"],
+      "SHA-OSA": ["2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01"],
+      "HGH-OSA": ["2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01"],
+      "HGH-TYO": ["2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01"],
+      "TYO-SHA": ["2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01"],
+      "OSA-SHA": ["2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01"],
+      "TYO-ICN": ["2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03"],
+      "OSA-ICN": ["2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03"],
+      "TYO-PUS": ["2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02"],
+      "OSA-PUS": ["2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02"],
+      "NKG-TYO": ["2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01"],
+      "NKG-OSA": ["2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30", "2027-01-31", "2027-02-01"]
     }
-  ],
-  "dip": {
-    "_aciklama": "Her rota icin: son 'pencere_saat' saatin medyaninin 'yuzde' altina inerse DIP; takip boyunca en dusugu 'rekor_esik_yuzde' kadar kirarsa YENI EN DUSUK sinyali.",
-    "aktif": true,
-    "yuzde": 15,
-    "pencere_saat": 72,
-    "min_nokta": 12,
-    "rekor_esik_yuzde": 1
   }
 }
