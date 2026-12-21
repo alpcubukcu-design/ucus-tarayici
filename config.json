@@ -16,10 +16,10 @@
   "ara_takip": {
     "aile_esik_tl": 12000,
     "genel": {
-      "aramalar": ["CN-SEL", "CN-KR", "SHA-KR"],
+      "aramalar": ["CN-SEL", "CN-KR", "SHA-SEL", "SHA-PUS", "SHA-TAE", "SHA-CJJ", "SHA-MWX", "SHA-YNY", "SHA-RSU", "SHA-KWJ", "SHA-USN", "SHA-WJU", "SHA-HIN", "SHA-KPO", "SHA-KUV"],
       "tarihler": ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03"],
-      "kore_sehirleri": ["SEL", "PUS", "CJU", "TAE", "CJJ", "MWX", "YNY", "RSU", "KWJ", "USN", "WJU", "HIN", "KPO", "KUV"],
-      "ek_kontrol": ["YNT-SEL", "TAO-SEL", "WEH-SEL", "TSN-SEL", "DLC-SEL", "CGO-SEL", "TNA-SEL", "YNJ-SEL", "SHA-PUS", "SHA-CJU", "SHA-CJJ", "SHA-TAE", "SHA-MWX"]
+      "kore_sehirleri": ["SEL", "PUS", "TAE", "CJJ", "MWX", "YNY", "RSU", "KWJ", "USN", "WJU", "HIN", "KPO", "KUV"],
+      "ek_kontrol": ["YNT-SEL", "TAO-SEL", "WEH-SEL", "TSN-SEL", "DLC-SEL", "CGO-SEL", "TNA-SEL", "YNJ-SEL", "SHA-PUS", "SHA-CJJ", "SHA-TAE", "SHA-MWX"]
     },
     "rotalar": {
       "PVG-ICN": ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02", "2027-02-03"],
