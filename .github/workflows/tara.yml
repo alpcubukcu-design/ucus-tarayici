@@ -18,6 +18,9 @@ jobs:
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -54,7 +57,7 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           for f in data/state.json data/history.csv data/trend.png data/rotalar.png; do if [ -f "$f" ]; then git add "$f"; fi; done
           git diff --cached --quiet || git commit -m "tarama $(date -u +%F_%H%M)"
-          git pull --rebase -q || true
+          git pull --rebase -q origin main
           git push
 
       - name: Grafikleri kalıcı bağlantıyla gönder
