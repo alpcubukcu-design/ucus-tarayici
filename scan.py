@@ -506,6 +506,24 @@ def regional_scan(cfg, token, state, now):
         tg(f"Uçuş Tarayıcı · {len(failures)}/{len(keys)} sorgu başarısız\n"
            "GitHub Actions kaydını kontrol et.", 4, ["warning"])
         current["error_day"] = today
+    # Seed once before appending this scan. Later scans persist even intrahour lows.
+    if "route_lows" not in current:
+        import csv
+        lows = current["route_lows"] = {}
+        if os.path.isfile(HISTORY_FILE):
+            with open(HISTORY_FILE, encoding="utf-8", newline="") as history:
+                for row in csv.DictReader(history):
+                    route = f"{row['kalkis']}-{row['varis']}"
+                    if row["tur"] != "ara" or row["tarih"] not in plan["rotalar"].get(route, general_days):
+                        continue
+                    try:
+                        unit = float(row["fiyat_kisi"])
+                    except (ValueError, TypeError):
+                        continue
+                    if 0 < unit < lows.get(route, float("inf")):
+                        lows[route] = unit
+        print("Geçmişten alınan rota dipleri:", len(lows))
+    lows = current["route_lows"]
     if prices and current.get("hour") != hour:
         import csv
         os.makedirs(DATA, exist_ok=True)
@@ -529,6 +547,23 @@ def regional_scan(cfg, token, state, now):
             lines.append(f"{label} · {status}")
             continue
         total, cheapest = found[0]
+        route = f"{o}-{d}"
+        ticket = prices[o, d, cheapest]
+        unit = ticket["price"]
+        previous = lows.setdefault(route, unit)
+        is_low = unit < previous
+        if is_low:
+            pct = f"{100 * (previous - unit) / previous:.2f}".replace(".", ",")
+            body = [f"{ddmm(cheapest)} · {route} · {count} kişi tahmini toplam",
+                    f"Eski dip {tl(previous * count)} → Yeni dip {tl(total)}",
+                    f"Düşüş %{pct} · {tl((previous - unit) * count)} tasarruf",
+                    describe(ticket), "Bagajı ve canlı fiyatı kontrol et.",
+                    f'<a href="{sky_link(o, d, cheapest, pax)}">Bilete bak</a>']
+            if push(f"🔥 YENİ DİP FİYAT · {label} · {tl(total)}", "\n".join(body), 4, ["airplane"]) is not False:
+                lows[route] = unit
+                if total <= limit:
+                    sent[f"{route}-{cheapest}"] = total
+                print("Yeni dip bildirimi", route, cheapest, total)
         if f"{o}-{d}" in plan["rotalar"]:
             lines.append(f"{label} · {ddmm(cheapest)} · {tl(total)}")
         offers = []
@@ -537,6 +572,8 @@ def regional_scan(cfg, token, state, now):
             prev = sent.get(key)
             if amount > limit:
                 sent.pop(key, None)
+                continue
+            if is_low and day == cheapest:
                 continue
             if prev and amount > prev * (1 - settings["drop_percent"] / 100):
                 continue
