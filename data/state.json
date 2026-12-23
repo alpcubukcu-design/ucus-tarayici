@@ -196,12 +196,12 @@
 "PKX-CJU-2027-01-30":10383,
 "PKX-CJU-2027-01-31":10383
 },
-"hour":"2026-12-23T02",
+"hour":"2026-12-23T03",
 "summary":"2026-12-22",
-"chart":"2026-12-22T23:01+03:00",
+"chart":"2026-12-23T03:01+03:00",
 "table_anchor":1797796429.645444,
-"table_slot":12,
-"general_slot":12,
+"table_slot":13,
+"general_slot":13,
 "route_lows":{
 "SEL-BJS":5836.0,
 "SEL-BKK":8211.0,
