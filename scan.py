@@ -407,14 +407,61 @@ SEOUL_CITIES = {"SHA": "Şanghay", "PVG": "Şanghay", "HGH": "Hangzhou",
                 "NGB": "Ningbo", "NKG": "Nanjing", "WUX": "Wuxi"}
 
 
-def seoul_summary(directs, current, pax, count, drop, failed):
+# Jeju aktarması: Şanghay → Jeju (aynı gün veya bir gün önce), Jeju → Seul.
+JEJU_OUT = ("PVG", "SHA")
+JEJU_OUT_DAYS = ("2027-01-30",) + SEOUL_DAYS
+JEJU_LIMIT = 7000          # iki bacak toplamı, kişi başı
+STALE_HOURS = 6            # bu kadar saat aynı kalan fiyat önbellek sayılır
+
+
+def is_seoul_leg(key):
+    return key[0] in SEOUL_CITIES and key[1] in ("ICN", "GMP")
+
+
+def stale_note(key, seen, now):
+    rec = seen.get("-".join(key))
+    if not rec:
+        return ""
+    hours = (now - datetime.fromisoformat(rec["since"])).total_seconds() / 3600
+    return f" · {int(hours)} saattir aynı (önbellek)" if hours >= STALE_HOURS else ""
+
+
+def track_seen(directs, current, now):
+    """Her aktarmasız fiyatın ne zamandan beri değişmediğini tut."""
+    seen = current.setdefault("seoul_seen", {})
+    for key, t in directs.items():
+        k = "-".join(key)
+        rec = seen.get(k)
+        if not rec or rec["p"] != t["price"]:
+            seen[k] = {"p": t["price"], "since": now.isoformat(timespec="minutes")}
+    return seen
+
+
+def jeju_combos(directs):
+    """(toplam, çıkış anahtarı, varış anahtarı) listesi, ucuzdan pahalıya."""
+    out = [(k, t) for k, t in directs.items() if k[0] in JEJU_OUT and k[1] == "CJU"]
+    inn = [(k, t) for k, t in directs.items() if k[0] == "CJU" and k[1] in ("ICN", "GMP")]
+    combos = []
+    for ok_, ot in out:
+        d1 = date.fromisoformat(ok_[2])
+        for ik, it in inn:
+            gap = (date.fromisoformat(ik[2]) - d1).days
+            if ik[2] in SEOUL_DAYS and gap in (0, 1):
+                combos.append((ot["price"] + it["price"], ok_, ik))
+    return sorted(combos)
+
+
+def seoul_summary(directs, current, pax, count, drop, failed, now=None):
+    now = now or datetime.now(TR)
     sent = current.setdefault("seoul_direct", {})
-    ranked = sorted((t["price"], key) for key, t in directs.items())
+    seen = current.get("seoul_seen", {})
+    ranked = sorted((t["price"], key) for key, t in directs.items() if is_seoul_leg(key))
     offers, pending, cities = [], {}, {}
     for unit, (o, d, day) in ranked:
         city = SEOUL_CITIES[o]
         key = f"{o}-{d}-{day}"
-        line = f"{city} · {ddmm(day)} {o}–{d} · {tl(unit)}/kişi · ≈{tl(unit * count)}"
+        line = (f"{city} · {ddmm(day)} {o}–{d} · {tl(unit)}/kişi · ≈{tl(unit * count)}"
+                + stale_note((o, d, day), seen, now))
         cities.setdefault(city, line)
         prev = sent.get(key)
         if unit > 7000:
@@ -430,6 +477,43 @@ def seoul_summary(directs, current, pax, count, drop, failed):
     for city in dict.fromkeys(SEOUL_CITIES.values()):
         if city not in cities:
             lines.append(city + (" · sorgu eksik" if city in failed else " · veri yok"))
+
+    # Jeju üzerinden, iki ayrı bilet
+    combos = jeju_combos(directs)
+    jsent = current.setdefault("jeju_combo", {})
+    joffers, jpending = [], {}
+    lines.append("")
+    lines.append("Jeju aktarmalı · iki ayrı bilet")
+    if not combos:
+        out_ok = any(k[1] == "CJU" for k in directs)
+        in_ok = any(k[0] == "CJU" for k in directs)
+        lines.append("Şanghay→Jeju " + ("var" if out_ok else "veri yok")
+                     + " · Jeju→Seul " + ("var" if in_ok else "veri yok"))
+    best_pairs = {}
+    for unit, ok_, ik in combos:
+        best_pairs.setdefault((ok_[2], ik[2]), (unit, ok_, ik))
+    for unit, ok_, ik in sorted(best_pairs.values())[:3]:
+        o, _, d1 = ok_
+        _, b, d2 = ik
+        line = (f"{ddmm(d1)} {o}–CJU {tl(directs[ok_]['price'])} + {ddmm(d2)} CJU–{b} "
+                f"{tl(directs[ik]['price'])} = {tl(unit)}/kişi · ≈{tl(unit * count)}"
+                + (" · gece Jeju'da" if d1 != d2 else "")
+                + stale_note(ok_, seen, now))
+        lines.append(line)
+        key = f"{o}-{d1}-{b}-{d2}"
+        prev = jsent.get(key)
+        if unit > JEJU_LIMIT:
+            jsent.pop(key, None)
+        elif not prev or unit <= prev * (1 - drop / 100):
+            joffers.append(f"{line}\n"
+                           f'<a href="{sky_link(o, "CJU", d1, pax)}">{o}–CJU {ddmm(d1)}</a>\n'
+                           f'<a href="{sky_link("CJU", b, d2, pax)}">CJU–{b} {ddmm(d2)}</a>')
+            jpending[key] = unit
+    if joffers:
+        title = f"✈ Jeju üzerinden Seul · {tl(min(jpending.values()))}/kişi"
+        body = joffers + ["İki ayrı bilet: aktarma riski sende. Bagajı ve fiyatı doğrula."]
+        if push(title, "\n".join(body), 4, ["airplane"]) is not False:
+            jsent.update(jpending)
     return "\n".join(lines) + f"\nToplamlar {count} kişi için tahmini.\n\n"
 
 
@@ -439,14 +523,18 @@ def regional_scan(cfg, token, state, now):
     local_day = now.astimezone(timezone(timedelta(hours=8))).date().isoformat()
     focus = [(o, d, day) for o in SEOUL_CITIES for d in ("ICN", "GMP")
              for day in SEOUL_DAYS if day >= local_day]
-    for o, d, day in focus:
+    focus += [(o, "CJU", day) for o in JEJU_OUT for day in JEJU_OUT_DAYS if day >= local_day]
+    focus += [("CJU", d, day) for d in ("GMP", "ICN") for day in SEOUL_DAYS if day >= local_day]
+    seoul_focus = [k for k in focus if is_seoul_leg(k)]
+    for o, d, day in seoul_focus:
         dates = plan["rotalar"].setdefault(f"{o}-{d}", [])
         if day not in dates:
             dates.append(day)
     keys = [(o, d, day) for route, days in plan["rotalar"].items()
             for o, d in [route.split("-")] for day in sorted(set(days))
             if day >= local_day]
-    keys = list(dict.fromkeys(focus + keys))
+    # Jeju bacakları yalnızca aktarmasız sorguda; tek başına bildirim üretmesin.
+    keys = list(dict.fromkeys(seoul_focus + keys))
     general_days = {d for d in plan.get("genel", {}).get("tarihler", []) if d >= local_day}
     extra, calendar_errors = country_candidates(cfg, token, general_days) if general_days else (set(), 0)
     fixed = set(keys)
@@ -525,7 +613,7 @@ def regional_scan(cfg, token, state, now):
                 if ticket:
                     directs[key] = ticket
             except Exception as exc:
-                missing.add(SEOUL_CITIES[key[0]])
+                missing.add(SEOUL_CITIES.get(key[0], "Jeju"))
                 print("Aktarmasız sorgu hatası", key, type(exc).__name__)
         for key, job in jobs.items():
             try:
@@ -644,7 +732,8 @@ def regional_scan(cfg, token, state, now):
                 for amount, _, key, _ in offers:
                     sent[key] = amount
 
-    lead = seoul_summary(directs, current, pax, count, settings["drop_percent"], missing) if focus else ""
+    track_seen(directs, current, now)
+    lead = seoul_summary(directs, current, pax, count, settings["drop_percent"], missing, now) if focus else ""
     if "summary" not in current or (current["summary"] != today and now.hour >= settings["daily_summary_hour_tr"]):
         push("Ara uçuşlar · Günlük en düşük tahminler",
              lead + f"{count} kişi · {ddmm(days[0])}–{ddmm(days[-1])}\n"
