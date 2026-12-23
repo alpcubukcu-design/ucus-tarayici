@@ -410,7 +410,8 @@ SEOUL_CITIES = {"SHA": "Şanghay", "PVG": "Şanghay", "HGH": "Hangzhou",
 # Jeju aktarması: Şanghay → Jeju (aynı gün veya bir gün önce), Jeju → Seul.
 JEJU_OUT = ("PVG", "SHA")
 JEJU_OUT_DAYS = ("2027-01-30",) + SEOUL_DAYS
-JEJU_LIMIT = 7000          # iki bacak toplamı, kişi başı
+JEJU_LIMIT = 4500          # iki bacak toplamı, kişi başı
+JEJU_BUY_TL = 3000         # Şanghay→Jeju tek bacak: bunun altı acil alarm
 STALE_HOURS = 6            # bu kadar saat aynı kalan fiyat önbellek sayılır
 
 
@@ -509,6 +510,31 @@ def seoul_summary(directs, current, pax, count, drop, failed, now=None):
                            f'<a href="{sky_link(o, "CJU", d1, pax)}">{o}–CJU {ddmm(d1)}</a>\n'
                            f'<a href="{sky_link("CJU", b, d2, pax)}">CJU–{b} {ddmm(d2)}</a>')
             jpending[key] = unit
+    # Şanghay→Jeju tek bacak acil alarm (Jeju→Seul ayrıca ~1.500 TL)
+    legs = sorted((t["price"], k) for k, t in directs.items() if k[0] in JEJU_OUT and k[1] == "CJU")
+    if legs:
+        unit, (o, _, d1) = legs[0]
+        lines.insert(lines.index("Jeju aktarmalı · iki ayrı bilet") + 1,
+                     f"En ucuz Şanghay→Jeju: {ddmm(d1)} {o} {tl(unit)}/kişi · alarm ≤{tl(JEJU_BUY_TL)}"
+                     + stale_note((o, "CJU", d1), seen, now))
+    urgent, upend, days_done = [], {}, set()
+    for unit, (o, _, d1) in legs:
+        if d1 in days_done:      # SHA sorgusu Pudong'u da döndürür; günde bir satır yeter
+            continue
+        days_done.add(d1)
+        key = f"leg-{o}-CJU-{d1}"
+        prev = jsent.get(key)
+        if unit > JEJU_BUY_TL:
+            jsent.pop(key, None)
+        elif not prev or unit <= prev * (1 - drop / 100):
+            urgent.append(f"{ddmm(d1)} {o}→CJU · {tl(unit)}/kişi · ≈{tl(unit * count)}\n"
+                          f'<a href="{sky_link(o, "CJU", d1, pax)}">Hemen bak</a>')
+            upend[key] = unit
+    if urgent:
+        if push(f"🚨 AL! Şanghay→Jeju {tl(min(upend.values()))}/kişi",
+                "\n".join(urgent + ["Eşik altı. Hemen al, fiyat çabuk kaçar.", "Jeju→Seul ayrı bilet."]),
+                5, ["rotating_light", "airplane"]) is not False:
+            jsent.update(upend)
     if joffers:
         title = f"✈ Jeju üzerinden Seul · {tl(min(jpending.values()))}/kişi"
         body = joffers + ["İki ayrı bilet: aktarma riski sende. Bagajı ve fiyatı doğrula."]
