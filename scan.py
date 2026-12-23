@@ -105,10 +105,10 @@ def _get_inner(url, retries, token):
     raise RuntimeError(last or "bilinmeyen hata")
 
 
-def api_call(token, origin, dest, departure_at, currency, limit=30, market=None):
+def api_call(token, origin, dest, departure_at, currency, limit=30, market=None, direct=False):
     """prices_for_dates: tek yon, departure_at 'YYYY-MM' veya 'YYYY-MM-DD'. Liste dondurur."""
     q = {"origin": origin, "destination": dest, "departure_at": departure_at,
-         "one_way": "true", "direct": "false", "sorting": "price", "unique": "false",
+         "one_way": "true", "direct": "true" if direct else "false", "sorting": "price", "unique": "false",
          "limit": limit, "page": 1, "currency": currency, "token": token}
     if market:
         q["market"] = market
@@ -144,8 +144,8 @@ def sky_link(o, d, iso, pax):
 
 
 def describe(t):
-    tr = t.get("transfers", 0) or 0
-    stops = "direkt" if tr == 0 else f"{tr} aktarma"
+    tr = t.get("transfers")
+    stops = "direkt" if str(tr) == "0" else (f"{tr} aktarma" if tr else "aktarma bilgisi yok")
     dur = dur_min(t)
     dur_s = f", {dur // 60}s{dur % 60:02d}dk" if dur else ", süre bilinmiyor"
     return f"{t.get('airline', '?')} {t.get('flight_number', '')}".strip() + f" · {stops}{dur_s}"
@@ -402,13 +402,51 @@ def country_table(prices, dates, candidates, count, errors):
     return "\n".join(lines)
 
 
+SEOUL_DAYS = ("2027-01-31", "2027-02-01", "2027-02-02")
+SEOUL_CITIES = {"SHA": "Şanghay", "PVG": "Şanghay", "HGH": "Hangzhou",
+                "NGB": "Ningbo", "NKG": "Nanjing", "WUX": "Wuxi"}
+
+
+def seoul_summary(directs, current, pax, count, drop, failed):
+    sent = current.setdefault("seoul_direct", {})
+    ranked = sorted((t["price"], key) for key, t in directs.items())
+    offers, pending, cities = [], {}, {}
+    for unit, (o, d, day) in ranked:
+        city = SEOUL_CITIES[o]
+        key = f"{o}-{d}-{day}"
+        line = f"{city} · {ddmm(day)} {o}–{d} · {tl(unit)}/kişi · ≈{tl(unit * count)}"
+        cities.setdefault(city, line)
+        prev = sent.get(key)
+        if unit > 7000:
+            sent.pop(key, None)
+        elif not prev or unit <= prev * (1 - drop / 100) or unit <= 6000 < prev:
+            offers.append(f'{line}\n<a href="{sky_link(o, d, day, pax)}">Bilete bak</a>')
+            pending[key] = unit
+    if offers:
+        title = f"✈ Seul aktarmasız · {tl(min(pending.values()))}/kişi"
+        if push(title, "\n".join(offers + ["Tahmini fiyat. Bagajı ve fiyatı doğrula."]), 4, ["airplane"]) is not False:
+            sent.update(pending)
+    lines = ["Seul · Aktarmasız · 31 Ocak–2 Şubat", *cities.values()]
+    for city in dict.fromkeys(SEOUL_CITIES.values()):
+        if city not in cities:
+            lines.append(city + (" · sorgu eksik" if city in failed else " · veri yok"))
+    return "\n".join(lines) + f"\nToplamlar {count} kişi için tahmini.\n\n"
+
+
 def regional_scan(cfg, token, state, now):
     """Yalnızca yapılandırmadaki tek yön uçuşları tara."""
     plan = cfg["ara_takip"]
     local_day = now.astimezone(timezone(timedelta(hours=8))).date().isoformat()
+    focus = [(o, d, day) for o in SEOUL_CITIES for d in ("ICN", "GMP")
+             for day in SEOUL_DAYS if day >= local_day]
+    for o, d, day in focus:
+        dates = plan["rotalar"].setdefault(f"{o}-{d}", [])
+        if day not in dates:
+            dates.append(day)
     keys = [(o, d, day) for route, days in plan["rotalar"].items()
             for o, d in [route.split("-")] for day in sorted(set(days))
             if day >= local_day]
+    keys = list(dict.fromkeys(focus + keys))
     general_days = {d for d in plan.get("genel", {}).get("tarihler", []) if d >= local_day}
     extra, calendar_errors = country_candidates(cfg, token, general_days) if general_days else (set(), 0)
     fixed = set(keys)
@@ -453,7 +491,8 @@ def regional_scan(cfg, token, state, now):
     gate = threading.Lock()
     next_call = [start]
 
-    def lookup(key):
+    directs = {}
+    def lookup(key, direct=False):
         o, d, day = key
         queries = [(o, d)]
         fallback = (city.get(o, o), city.get(d, d))
@@ -467,7 +506,9 @@ def regional_scan(cfg, token, state, now):
                 time.sleep(max(0, next_call[0] - tick))
                 next_call[0] = time.monotonic() + 0.78
             rows = api_call(token, origin, dest, day, cfg["currency"],
-                            limit=100, market=cfg.get("market"))
+                            limit=100, market=cfg.get("market"), direct=direct)
+            if direct:
+                rows = [t for t in rows if str(t.get("transfers")) == "0"]
             result = best([t for t in rows if matches(t, o, d, day)],
                           cfg["max_sure_saat"] * 60)
             if result:
@@ -475,11 +516,23 @@ def regional_scan(cfg, token, state, now):
         return None
 
     with ThreadPoolExecutor(max_workers=4) as pool:
+        priority = {key: pool.submit(lookup, key, True) for key in focus}
         jobs = {key: pool.submit(lookup, key) for key in keys}
+        missing = set()
+        for key, job in priority.items():
+            try:
+                ticket = job.result()
+                if ticket:
+                    directs[key] = ticket
+            except Exception as exc:
+                missing.add(SEOUL_CITIES[key[0]])
+                print("Aktarmasız sorgu hatası", key, type(exc).__name__)
         for key, job in jobs.items():
             try:
                 result = job.result()
                 if result:
+                    if key in priority and str(result.get("transfers")) == "0" and (key not in directs or result["price"] < directs[key]["price"]):
+                        directs[key] = result
                     target = key
                     if key not in fixed:
                         for candidate in ((o,d,key[2]) for o,d in pairs if (o,d,key[2]) in fixed):
@@ -591,9 +644,10 @@ def regional_scan(cfg, token, state, now):
                 for amount, _, key, _ in offers:
                     sent[key] = amount
 
+    lead = seoul_summary(directs, current, pax, count, settings["drop_percent"], missing) if focus else ""
     if "summary" not in current or (current["summary"] != today and now.hour >= settings["daily_summary_hour_tr"]):
         push("Ara uçuşlar · Günlük en düşük tahminler",
-             f"{count} kişi · {ddmm(days[0])}–{ddmm(days[-1])}\n"
+             lead + f"{count} kişi · {ddmm(days[0])}–{ddmm(days[-1])}\n"
              + "\n".join(lines) + "\nKara ulaşımı hariç. Veri yoksa uçuş yine de olabilir.", 3)
         current["summary"] = today
     every = settings.get("grafik_saat", 4)
@@ -610,8 +664,8 @@ def regional_scan(cfg, token, state, now):
             current["table_slot"] = slot
             current["chart"] = stamp
         if general_days and current.get("general_slot") != slot:
-            report = country_table(prices, general_days, extra, count, calendar_errors)
-            if push("Çin → Güney Kore · En ucuz 10", report, 3) is not False:
+            report = lead + country_table(prices, general_days, extra, count, calendar_errors)
+            if push("Seul aktarmasız · Çin → Kore ilk 10" if lead else "Çin → Güney Kore · En ucuz 10", report, 3) is not False:
                 current["general_slot"] = slot
     save(STATE_FILE, state)
     return 0
