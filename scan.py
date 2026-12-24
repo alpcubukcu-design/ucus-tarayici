@@ -412,6 +412,7 @@ JEJU_OUT = ("PVG", "SHA", "HGH", "WUX", "NGB")
 JEJU_OUT_DAYS = ("2027-01-30",) + SEOUL_DAYS
 JEJU_ALERT_TL = 5000       # Çin→Jeju kişi başı: bunun altı normal bildirim
 JEJU_BUY_TL = 4000         # Çin→Jeju kişi başı: bunun altı acil alarm
+JEJU_DROP_PERCENT = 10     # aynı uçuş için yeniden bildirim: en az bu kadar düşüş
 STALE_HOURS = 6            # bu kadar saat aynı kalan fiyat önbellek sayılır
 
 
@@ -488,7 +489,7 @@ def seoul_summary(directs, current, pax, count, drop, failed, now=None):
         if unit > JEJU_ALERT_TL:
             jsent.pop(key, None)
             continue
-        if prev and unit > prev * (1 - drop / 100):
+        if prev and unit > prev * (1 - JEJU_DROP_PERCENT / 100):
             continue
         line = (f"{ddmm(d1)} {SEOUL_CITIES.get(o, o)} {o}→CJU · {tl(unit)}/kişi · ≈{tl(unit * count)}\n"
                 f'<a href="{sky_link(o, "CJU", d1, pax)}">Bilete bak</a>')
