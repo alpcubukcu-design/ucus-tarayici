@@ -410,7 +410,7 @@ SEOUL_CITIES = {"SHA": "Şanghay", "PVG": "Şanghay", "HGH": "Hangzhou",
 # Jeju: yalnızca Çin → Jeju aktarmasız takip edilir. Jeju→Seul sonradan ayrı alınır.
 JEJU_OUT = ("PVG", "SHA", "HGH", "WUX", "NGB")
 JEJU_OUT_DAYS = ("2027-01-30",) + SEOUL_DAYS
-JEJU_ALERT_TL = 5000       # Çin→Jeju kişi başı: bunun altı normal bildirim
+JEJU_ALERT_TL = 5300       # Çin→Jeju kişi başı: bunun altı normal bildirim
 JEJU_BUY_TL = 4000         # Çin→Jeju kişi başı: bunun altı acil alarm
 JEJU_DROP_PERCENT = 10     # aynı uçuş için yeniden bildirim: en az bu kadar düşüş
 STALE_HOURS = 6            # bu kadar saat aynı kalan fiyat önbellek sayılır
@@ -439,16 +439,85 @@ def track_seen(directs, current, now):
     return seen
 
 
+def dep_time(t):
+    """Kalkış saati (yerel), ör. '10:50'; bilinmiyorsa boş."""
+    dep = str(t.get("departure_at", ""))
+    return dep[11:16] if len(dep) >= 16 else ""
+
+
 def seoul_summary(directs, current, pax, count, drop, failed, now=None):
     now = now or datetime.now(TR)
-    sent = current.setdefault("seoul_direct", {})
     seen = current.get("seoul_seen", {})
+
+    # 1) ÖNCELİK: Çin (Şanghay ve çevresi) → Jeju, aktarmasız. Raporda en üstte.
+    jsent = current.setdefault("jeju_leg", {})
+    current.pop("jeju_combo", None)
+    jlines = [f"🏝 Şanghay/çevresi → Jeju · aktarmasız · bildirim ≤{tl(JEJU_ALERT_TL)} · acil ≤{tl(JEJU_BUY_TL)}"]
+    legs = sorted((t["price"], k) for k, t in directs.items() if k[0] in JEJU_OUT and k[1] == "CJU")
+    best_day = {}
+    for unit, (o, _, d1) in legs:   # SHA sorgusu Pudong'u da döndürür; günde en ucuz tek satır
+        best_day.setdefault(d1, (unit, o))
+    for d1 in JEJU_OUT_DAYS:
+        if d1 in best_day:
+            unit, o = best_day[d1]
+            t = directs[(o, "CJU", d1)]
+            hhmm = dep_time(t)
+            jlines.append(f"{ddmm(d1)}{' ' + hhmm if hhmm else ''} · {SEOUL_CITIES.get(o, o)} {o}–CJU · "
+                          f"{t.get('airline', '?')} · {tl(unit)}/kişi · ≈{tl(unit * count)}"
+                          + stale_note((o, "CJU", d1), seen, now))
+        elif d1 >= now.astimezone(timezone(timedelta(hours=8))).date().isoformat():
+            jlines.append(f"{ddmm(d1)} · veri yok")
+    # Diğer kalkış şehirleri (Hangzhou, Ningbo, Wuxi): o günün en ucuzundan farklıysa ayrıca göster
+    shown = set()
+    for unit, (o, _, d1) in legs:      # şehir başına en ucuz gün, tek satır
+        if o in ("SHA", "PVG") or o in shown:
+            continue
+        shown.add(o)
+        if best_day.get(d1, (0, o))[1] != o:
+            t = directs[(o, "CJU", d1)]
+            hhmm = dep_time(t)
+            jlines.append(f"   + {ddmm(d1)}{' ' + hhmm if hhmm else ''} {SEOUL_CITIES.get(o, o)} {o}–CJU · {tl(unit)}/kişi")
+    current["jeju_best"] = min(((u, o, d) for d, (u, o) in best_day.items()), default=None)
+    offers, opend, urgent, upend = [], {}, [], {}
+    for d1, (unit, o) in best_day.items():
+        key = f"{o}-CJU-{d1}"
+        prev = jsent.get(key)
+        if unit > JEJU_ALERT_TL:
+            jsent.pop(key, None)
+            continue
+        if prev and unit > prev * (1 - JEJU_DROP_PERCENT / 100):
+            continue
+        t = directs[(o, "CJU", d1)]
+        hhmm = dep_time(t)
+        line = (f"{ddmm(d1)}{' ' + hhmm if hhmm else ''} {SEOUL_CITIES.get(o, o)} {o}→CJU · {describe(t)}\n"
+                f"{tl(unit)}/kişi · ≈{tl(unit * count)}\n"
+                f'<a href="{sky_link(o, "CJU", d1, pax)}">Bilete bak</a>')
+        if unit <= JEJU_BUY_TL:
+            urgent.append(line)
+            upend[key] = unit
+        else:
+            offers.append(line)
+            opend[key] = unit
+    if urgent:
+        if push(f"🚨 AL! Şanghay→Jeju {tl(min(upend.values()))}/kişi",
+                "\n".join(urgent + ["Eşik altı. Hemen al, fiyat çabuk kaçar.", "Bagajı kontrol et."]),
+                5, ["rotating_light", "airplane"]) is not False:
+            jsent.update(upend)
+    if offers:
+        if push(f"🏝 Şanghay→Jeju · {tl(min(opend.values()))}/kişi",
+                "\n".join(offers + ["Tahmini fiyat. Bagajı ve fiyatı doğrula."]),
+                4, ["airplane"]) is not False:
+            jsent.update(opend)
+
+    # 2) Çin → Seul, aktarmasız
+    sent = current.setdefault("seoul_direct", {})
     ranked = sorted((t["price"], key) for key, t in directs.items() if is_seoul_leg(key))
     offers, pending, cities = [], {}, {}
     for unit, (o, d, day) in ranked:
         city = SEOUL_CITIES[o]
         key = f"{o}-{d}-{day}"
-        line = (f"{city} · {ddmm(day)} {o}–{d} · {tl(unit)}/kişi · ≈{tl(unit * count)}"
+        hhmm = dep_time(directs[(o, d, day)])
+        line = (f"{city} · {ddmm(day)}{' ' + hhmm if hhmm else ''} {o}–{d} · {tl(unit)}/kişi · ≈{tl(unit * count)}"
                 + stale_note((o, d, day), seen, now))
         cities.setdefault(city, line)
         prev = sent.get(key)
@@ -461,55 +530,20 @@ def seoul_summary(directs, current, pax, count, drop, failed, now=None):
         title = f"✈ Seul aktarmasız · {tl(min(pending.values()))}/kişi"
         if push(title, "\n".join(offers + ["Tahmini fiyat. Bagajı ve fiyatı doğrula."]), 4, ["airplane"]) is not False:
             sent.update(pending)
-    lines = ["Seul · Aktarmasız · 31 Ocak–2 Şubat", *cities.values()]
+    slines = ["✈ Şanghay/çevresi → Seul · aktarmasız · 31 Ocak–2 Şubat", *cities.values()]
     for city in dict.fromkeys(SEOUL_CITIES.values()):
         if city not in cities:
-            lines.append(city + (" · sorgu eksik" if city in failed else " · veri yok"))
+            slines.append(city + (" · sorgu eksik" if city in failed else " · veri yok"))
+    return "\n".join(jlines + [""] + slines) + f"\nToplamlar {count} kişi için tahmini.\n\n"
 
-    # Çin → Jeju, aktarmasız. Jeju→Seul sonradan ayrı alınır, takip edilmez.
-    jsent = current.setdefault("jeju_leg", {})
-    current.pop("jeju_combo", None)
-    lines.append("")
-    lines.append(f"Çin→Jeju · aktarmasız · bildirim ≤{tl(JEJU_ALERT_TL)} · acil ≤{tl(JEJU_BUY_TL)}")
-    legs = sorted((t["price"], k) for k, t in directs.items() if k[0] in JEJU_OUT and k[1] == "CJU")
-    best_day = {}
-    for unit, (o, _, d1) in legs:   # SHA sorgusu Pudong'u da döndürür; günde en ucuz tek satır
-        best_day.setdefault(d1, (unit, o))
-    for d1 in JEJU_OUT_DAYS:
-        if d1 in best_day:
-            unit, o = best_day[d1]
-            lines.append(f"{ddmm(d1)} · {SEOUL_CITIES.get(o, o)} {o}–CJU · {tl(unit)}/kişi · "
-                         f"≈{tl(unit * count)}" + stale_note((o, "CJU", d1), seen, now))
-        elif d1 >= now.astimezone(timezone(timedelta(hours=8))).date().isoformat():
-            lines.append(f"{ddmm(d1)} · veri yok")
-    offers, opend, urgent, upend = [], {}, [], {}
-    for d1, (unit, o) in best_day.items():
-        key = f"{o}-CJU-{d1}"
-        prev = jsent.get(key)
-        if unit > JEJU_ALERT_TL:
-            jsent.pop(key, None)
-            continue
-        if prev and unit > prev * (1 - JEJU_DROP_PERCENT / 100):
-            continue
-        line = (f"{ddmm(d1)} {SEOUL_CITIES.get(o, o)} {o}→CJU · {tl(unit)}/kişi · ≈{tl(unit * count)}\n"
-                f'<a href="{sky_link(o, "CJU", d1, pax)}">Bilete bak</a>')
-        if unit <= JEJU_BUY_TL:
-            urgent.append(line)
-            upend[key] = unit
-        else:
-            offers.append(line)
-            opend[key] = unit
-    if urgent:
-        if push(f"🚨 AL! Çin→Jeju {tl(min(upend.values()))}/kişi",
-                "\n".join(urgent + ["Eşik altı. Hemen al, fiyat çabuk kaçar.", "Bagajı kontrol et."]),
-                5, ["rotating_light", "airplane"]) is not False:
-            jsent.update(upend)
-    if offers:
-        if push(f"✈ Çin→Jeju · {tl(min(opend.values()))}/kişi",
-                "\n".join(offers + ["Tahmini fiyat. Bagajı ve fiyatı doğrula."]),
-                4, ["airplane"]) is not False:
-            jsent.update(opend)
-    return "\n".join(lines) + f"\nToplamlar {count} kişi için tahmini.\n\n"
+
+def lead_title(current, fallback):
+    """Rapor başlığı Şanghay→Jeju en ucuzuyla başlasın."""
+    jb = current.get("jeju_best")
+    if jb:
+        unit, o, d1 = jb
+        return f"🏝 Jeju {tl(unit)}/kişi ({ddmm(d1)}) · {fallback}"
+    return fallback
 
 
 def regional_scan(cfg, token, state, now):
@@ -729,7 +763,7 @@ def regional_scan(cfg, token, state, now):
     track_seen(directs, current, now)
     lead = seoul_summary(directs, current, pax, count, settings["drop_percent"], missing, now) if focus else ""
     if "summary" not in current or (current["summary"] != today and now.hour >= settings["daily_summary_hour_tr"]):
-        push("Ara uçuşlar · Günlük en düşük tahminler",
+        push(lead_title(current, "Günlük rapor"),
              lead + f"{count} kişi · {ddmm(days[0])}–{ddmm(days[-1])}\n"
              + "\n".join(lines) + "\nKara ulaşımı hariç. Veri yoksa uçuş yine de olabilir.", 3)
         current["summary"] = today
@@ -748,7 +782,7 @@ def regional_scan(cfg, token, state, now):
             current["chart"] = stamp
         if general_days and current.get("general_slot") != slot:
             report = lead + country_table(prices, general_days, extra, count, calendar_errors)
-            if push("Seul aktarmasız · Çin → Kore ilk 10" if lead else "Çin → Güney Kore · En ucuz 10", report, 3) is not False:
+            if push(lead_title(current, "Seul · Çin→Kore") if lead else "Çin → Güney Kore · En ucuz 10", report, 3) is not False:
                 current["general_slot"] = slot
     save(STATE_FILE, state)
     return 0
